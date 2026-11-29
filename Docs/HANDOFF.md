@@ -9,15 +9,13 @@
 - 목표: MVP 완료 (D-007) 뒤 로컬 플레이 다듬기 우선(D-011). Steam·2PC 항목은 환경이 준비되면 `낮음` 묶음으로 진행.
 - MVP 체크리스트(SPEC): S-101(PR #9)·S-301(PR #10)·S-103(PR #11)·S-203(PR #12)·S-302(PR #13)·S-304(PR #14) 모두 완료. **MVP 완료 (2026-11-23).** 사용자 전체 플레이 8항목 통과.
 - 우선순위(D-011, PR #17): 높음 S-502 → S-602, 보통 S-201 → S-102 → S-202, 낮음 S-401 [수동] → S-403 → S-701 → S-402 → S-501 → S-601 → S-702 → S-703 → S-704. 상태 `수동 대기` 있음.
-- 최신 요청: 솔로 리듬 스토리 게임으로 장르를 바꾸는 안을 검토했고, 사용자가 현실적인 조건 때문에 현재 2인 협동 기획을 유지하기로 했다(2026-11-29). S-602를 이어서 진행한다.
+- 최신 요청: 솔로 리듬 스토리 게임으로 장르를 바꾸는 안을 검토했고, 사용자가 현실적인 조건 때문에 현재 2인 협동 기획을 유지하기로 했다(2026-11-29). S-602 병합(PR #25). 무작위 모드에서 클리어가 마지막 장애물 뒤 빈 사이클이 끝날 때 나는 것은 사용자가 의도한 여유 시간으로 확인했다.
 - 사용자가 정한 MVP 값: 이동 쿨타임 기본 0.2초(Inspector 조절), 재시도 키 R, 테스트 스테이지는 난이도 1 핵심 패턴 4개(12→12, 23→23, 1→3→1→3→13→2, 13→2→13→2→13→2, 사이에 빈 사이클, 약 30초). 목표 거리는 마지막 장애물 직후, 속도 5, 사이클 간격 1초.
 - 유지되는 요청: 사용자의 명시적인 요청이 모든 규칙보다 우선한다.
 
 ## 2. 진행 중인 SPEC 항목
 
-- S-602 (`보고됨`, 브랜치 `spec/S-602`, 미커밋): 구현·자동 테스트·회귀(204/204: EditMode 168, PlayMode 36)·`/code-review high`와 지적 반영을 마쳤고, 사용자 [수동] 절차 ①~⑦ 모두 통과(2026-11-29). 사용자 승인을 받으면 병합 절차를 진행한다. D-016(분리한 플레이어도 함께 사망하면 암살 아님)은 이 브랜치에서 DECISION·Game_Design에 기록했다.
-  - 리뷰 반영: 게임 오버 단계의 사망 판정을 `StageRun.CountsAsDeath(time)`로 옮겼다(프레임 대신 물리 단계 시각 기준). 분리·사망 시각은 모두 `Time.time`으로 잰다(물리 콜백 안에서는 물리 단계 시각).
-  - 리뷰 pre_existing: 무작위 모드는 마지막 장애물 뒤에 빈 사이클이 남으면 `HasFinishedSpawning`까지 클리어가 늦어져, 진행 바가 가득 찬 채 잠시 진행된다. 결과 보고에서 SPEC 항목 추가를 제안한다.
+- 없음.
 - `수동 대기`: S-401. 자동 부분 PR #18로 병합. 사용자가 2PC에서 SPEC [수동] 절차(기본 8단계, 시간 초과 3단계)를 수행하면 결과를 반영해 보고(`보고됨`). 빌드 실행 방법은 SPEC S-401 테스트 항목과 아래 6절.
 - 참고: Input System이 Game 뷰 포커스를 요구해, 에디터가 뒤에 있으면 `runtime simulate_key` 입력이 무시된다. Git Bash에서 `/Player1` 같은 hierarchy 경로는 `MSYS_NO_PATHCONV=1`로 전달한다.
 
@@ -39,6 +37,7 @@
 - PR #20: D-013(비율을 준 난이도에 유효한 패턴이 없으면 그 개수를 남은 난이도에 비율대로 재분배).
 - PR #22: D-014(지나간 장애물 Destroy 정리, 생성·삭제를 한 곳으로 모아 풀링 전환 여지), O-10(풀링 전환 기준 미결), S-305 `대기` 추가.
 - PR #23: S-305. 순수 C# `ObstacleDespawn.IsPassed`, `ObstacleSpawner.despawnDistanceBehind`(기본 6, 카메라가 플레이어보다 뒤에 있는 거리). `Update`가 생성 순서 목록 앞에서부터 지나간 장애물을 지움. 생성·삭제는 `SpawnObstacle`·`DespawnObstacle`만 거침(풀링 전환 지점). EditMode 128/128, PlayMode 30/30. 수동 통과.
+- PR #25: S-602. 순수 C# `KillDeathRecord`(사망·암살, D-015·D-016)·`StageProgress`(진행 바), `CoopStepResult`, `StageRun.CountsAsDeath`(게임 오버 물리 단계 사망 판정), 상단 P1·P2 기록과 진행 바. 씬 패턴 순서는 사용자 요청으로 Random이 기본. EditMode 168/168, PlayMode 36/36. 수동 통과.
 - PR #21: S-502. 순수 C# `StagePatternPlanner`(최대 나머지 배분, D-013 2단계 재분배, 반복 허용 선택, 섞기), `ObstaclePattern.difficulty`, 패턴 에셋 15개(난이도 1×10, 2×5). `ObstacleSpawner.patternOrder` Fixed(씬 기본)/Random(후보 15개, N=6, 70/30 미리 입력), 패턴 앞마다 빈 사이클 3개. 무작위 모드 클리어 지점 = 마지막 장애물 Z − Player1 시작 Z + `StageController.clearMarginAfterLastObstacle`(2). EditMode 122/122, PlayMode 28/28. 수동 통과.
 - 주의: Play 모드에서 TMP 텍스트가 렌더되면 `Assets/Maplestory Bold SDF.asset`(동적 아틀라스)이 바뀐다. 작업과 무관하면 커밋 전에 되돌린다.
 - 테스트 실행 방법 (pipeline 1.0.1 기준): 에디터를 열어둔 상태에서 `unity command test run --mode all --async-tests true --project-path C:/Unity/3RailCoop`로 시작하고, `unity command test status`로 결과를 확인한다. 에디터가 닫혀 있거나 다른 경로(worktree)면 `unity test <경로> --mode EditMode|PlayMode`를 쓴다. Editor 명령은 `unity command <group> <name>` 형식이고 매개변수는 kebab-case다. `test status`는 새 실행이 시작되기 전에 조회하면 직전 결과를 돌려주므로, `running`을 확인한 뒤 결과를 읽는다. PlayMode 실행 중에는 Editor 연결이 잠시 끊길 수 있다. PlayMode 실행이 끝나도 `test status`가 `running`에 머물 수 있다. 이때는 Console의 `[TestResultCollector] Run finished` 로그와 `C:/Users/gulww/AppData/LocalLow/DefaultCompany/3RailCoop/TestResults.xml`로 결과를 확인하고 `test cancel`로 정리한다. 컴파일 오류가 있으면 실행이 시작되지 않고 `running`으로 남으므로 `console status`의 `compilationFailed`를 먼저 확인한다. `--mode all`이면 TestResults.xml에는 마지막 모드(PlayMode) 결과만 남으므로 합계는 `test status`로 확인한다. 실행 뒤 `Assets/InitTestScene*.unity`가 남으면 지운다.
@@ -49,7 +48,7 @@
 
 ## 4. 다음 할 일
 
-1. S-602 승인을 받으면 체크·`완료`·PR 번호·HANDOFF를 갱신하고 squash 병합한다.
+1. 다음은 `보통` 첫 항목 S-201. 사용자가 착수를 지시하면 시작한다(O-04·O-09 논의 필요).
 2. S-401 수동 결과가 오면 반영. S-403(D-010, `대기`)은 `낮음` 묶음에서 S-401 뒤.
 
 ## 5. 열린 질문과 필요한 사용자 응답
@@ -60,7 +59,7 @@
 
 ## 6. 작업 트리 상태와 임시 작업
 
-- 현재 브랜치: `spec/S-602`.
-- 미커밋 변경: S-602 작업 전체(스크립트·테스트·`InGameScene.unity`·SPEC·DECISION·Game_Design·HANDOFF). `Assets/Maplestory Bold SDF.asset`은 Play 때마다 바뀌므로 커밋 전에 되돌린다. `ProjectSettings/ProjectSettings.asset`은 줄바꿈만 다르게 표시되며 커밋하지 않는다.
+- 현재 브랜치: `main` (S-602 병합 후).
+- 미커밋 변경: `ProjectSettings/ProjectSettings.asset`이 줄바꿈 차이로만 변경 표시된다(내용 diff 없음). 커밋하지 않는다.
 - 주의: 빌드하면 `ProjectSettings/ProjectSettings.asset`의 `preloadedAssets`에 Input System 액션 에셋이 남는다. 작업과 무관하므로 되돌린다.
 - 임시 작업: `Build/S-401/Timeout` 빌드에 시간 초과 검증용 실행 인자(`-s401CreateTimeout`·`-s401JoinTimeout`·`-s401NgoTimeout`) 코드가 들어 있다. 소스(`SteamLobby.cs`)는 빌드 직후 되돌림(확인함). 소멸 조건: S-401 [수동] 검증이 끝나면 `Build/S-401` 폴더 삭제(gitignore 대상). 수동 검증 전에 S-401 대상 코드가 바뀌면 빌드를 다시 만든다.
