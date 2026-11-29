@@ -202,7 +202,7 @@
   - 상태: 완료
   - 결과: PR #23 (2026-11-25). 판정을 순수 C# `ObstacleDespawn.IsPassed`로 작성. `ObstacleSpawner.Update`가 생성 순서 목록의 앞에서부터 지나간 장애물을 `DespawnObstacle`로 지우고 목록에서 뺌(전진 기준이 없으면 건너뜀). 생성·삭제는 `SpawnObstacle`·`DespawnObstacle` 두 곳만 거침(O-10 풀링 전환 지점). EditMode 128/128, PlayMode 30/30. 코드 리뷰(high) nit 6: 5 수정(툴팁, 전진 기준 null, 관리 목록 검증, 무작위 모드 테스트, 앞에서부터 지우기), 1 보고만(기존 재시도 테스트의 짧은 간격). 로컬 플레이 [수동] 사용자 확인 통과(2026-11-25).
 
-- [ ] S-306 클리어 판정 뒤 여유 시간과 클리어 화면
+- [x] S-306 클리어 판정 뒤 여유 시간과 클리어 화면
   - 기획 근거: §3 승리와 패배, §5 레벨 디자인, D-017
   - 완료 기준:
     - 무작위·고정 순서 두 모드 모두 플레이어가 마지막 장애물 Z + `clearMarginAfterLastObstacle`에 닿는 순간 클리어로 판정한다. 뒤따르는 빈 사이클을 기다리지 않으며, 고정 순서 모드의 `targetDistance`는 판정에 쓰지 않는다.
@@ -215,8 +215,8 @@
     - [수동] 두 모드에서 마지막 장애물을 넘긴 뒤 계속 이동·분리할 수 있고, 판정 뒤 부딪혀도 게임 오버가 아니며, 마지막 장애물이 사라진 뒤 `CLEAR`가 뜨는지 확인.
   - 메모: S-602 코드 리뷰 pre_existing 지적에서 사용자가 결정 (2026-11-29).
   - 선행: S-302, S-305, S-602
-  - 상태: 보고됨
-  - 결과: (2026-11-29 보고) `StageRun`에 `Clearing`(클리어 확정, 화면 표시 전) 상태와 `ShowClear()` 추가. 판정 시점·표시 조건을 순수 C# `StageClearTiming`으로 분리(마지막 장애물 사이클 생성 여부, 그 뒤 남은 장애물 0). `ObstacleSpawner.HasSpawnedLastObstacle`·`HasDespawnedLastObstacle` 추가, `UsesAutoClearDistance` 삭제. `StageController`는 두 모드 모두 마지막 장애물 Z + `clearMarginAfterLastObstacle`로 판정하고, `Clearing` 동안 전진·입력을 유지하며 충돌·R을 무시하고, 마지막 장애물 사이클이 지워지면 `CLEAR`를 띄우고 멈춘다. `targetDistance`는 스포너 없음·비활성·장애물 없음(설정 오류)일 때만 쓰고 이때는 판정 즉시 표시. EditMode 177/177, PlayMode 39/39. 코드 리뷰(high): important 1(전진 기준이 파괴·정지되면 `Clearing`에 갇힘)은 씬의 전진 기준이 파괴되지 않고 `Clearing` 동안 전진하는 Player1이라 미수정. pre_existing 1(비활성 스포너 재시도 시 이전 시도 인덱스 잔존) 보고만. nit 3: 2 수정(주석 두 모드 반영, 테스트 헬퍼 이름), 1(폰트 에셋 변경)은 커밋 제외로 처리. [수동] 확인 대기.
+  - 상태: 완료
+  - 결과: PR #27 (2026-11-29). `StageRun`에 `Clearing`(클리어 확정, 화면 표시 전) 상태와 `ShowClear()` 추가. 판정 시점·표시 조건을 순수 C# `StageClearTiming`으로 분리(마지막 장애물 사이클 생성 여부, 그 뒤 남은 장애물 0). `ObstacleSpawner.HasSpawnedLastObstacle`·`HasDespawnedLastObstacle` 추가, `UsesAutoClearDistance` 삭제. `StageController`는 두 모드 모두 마지막 장애물 Z + `clearMarginAfterLastObstacle`로 판정하고, `Clearing` 동안 전진·입력을 유지하며 충돌·R을 무시하고, 마지막 장애물 사이클이 지워지면 `CLEAR`를 띄우고 멈춘다. `targetDistance`는 스포너 없음·비활성·장애물 없음(설정 오류)일 때만 쓰고 이때는 판정 즉시 표시. EditMode 177/177, PlayMode 39/39. 코드 리뷰(high): important 1(전진 기준이 파괴·정지되면 `Clearing`에 갇힘)은 씬의 전진 기준이 파괴되지 않고 `Clearing` 동안 전진하는 Player1이라 미수정. pre_existing 1(비활성 스포너 재시도 시 이전 시도 인덱스 잔존) 보고만. nit 3: 2 수정(주석 두 모드 반영, 테스트 헬퍼 이름), 1(폰트 에셋 변경)은 커밋 제외로 처리. 두 모드 [수동] 사용자 확인 통과(2026-11-29).
 
 ## M4. 두 플레이어 네트워크 연결
 
