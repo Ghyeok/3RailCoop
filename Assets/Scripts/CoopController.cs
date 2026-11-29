@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -32,6 +33,9 @@ public class CoopController : MonoBehaviour
     private CoopLanes lanes;
     private Vector3 player1StartPosition;
     private Vector3 player2StartPosition;
+
+    /// <summary>한 프레임의 이동·분리 판정이 끝나면 결과를 알린다 (암살 판정, D-015).</summary>
+    public event Action<CoopStepResult> Stepped;
 
     public float ForwardSpeed => forwardSpeed;
 
@@ -90,9 +94,9 @@ public class CoopController : MonoBehaviour
         if (keyboard == null) return;
 
         // 한 기기에서는 누가 분리 키를 눌렀는지 구분할 수 없어 두 플레이어의 분리 입력으로 함께 넘긴다.
-        // 분리한 플레이어가 필요한 암살 기록(S-601)은 플레이어별 입력이 생기는 네트워크 단계에서 다룬다.
+        // 동시 분리는 암살이 아니므로 로컬에서는 암살이 기록되지 않는다. 플레이어별 분리 입력은 S-601에서 다룬다 (D-015).
         bool split = keyboard[splitKey].wasPressedThisFrame;
-        lanes.Step(
+        CoopStepResult step = lanes.Step(
             Time.time,
             ReadMove(keyboard, player1LeftKey, player1RightKey),
             ReadMove(keyboard, player2LeftKey, player2RightKey),
@@ -101,6 +105,7 @@ public class CoopController : MonoBehaviour
             moveCooldownSeconds);
 
         AlignPlayers();
+        Stepped?.Invoke(step);
     }
 
     private static int ReadMove(Keyboard keyboard, Key leftKey, Key rightKey)

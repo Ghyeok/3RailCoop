@@ -47,26 +47,31 @@ public class CoopLanes
     /// <summary>
     /// 한 프레임의 입력을 판정한다. move는 -1(왼쪽)·0·1(오른쪽), split은 각 플레이어의 분리 입력이다.
     /// 합체 중에는 이동을 무시하고, 분리 입력이 하나라도 있으면 한 번만 분리한다.
+    /// 반환값은 이번 판정에서 실제로 일어난 이동과 분리다 (암살 판정, D-015).
     /// </summary>
-    public void Step(float time, int move1, int move2, bool split1, bool split2, float cooldownSeconds)
+    public CoopStepResult Step(float time, int move1, int move2, bool split1, bool split2, float cooldownSeconds)
     {
         // 합체 전에 들어온 분리 입력과 분리한 프레임의 이동 입력은 버린다(가정). 같은 주기의 분리·이동 순서는 미정(O-09)이다.
         if (IsMerged)
         {
-            if (split1 || split2) Split(time, cooldownSeconds);
-            return;
+            if (!split1 && !split2) return default;
+
+            Split(time, cooldownSeconds);
+            return new CoopStepResult(false, false, split1, split2);
         }
 
         int from1 = player1.CurrentLane;
         int from2 = player2.CurrentLane;
         bool moved1 = player1.TryMove(move1, time, cooldownSeconds);
         bool moved2 = player2.TryMove(move2, time, cooldownSeconds);
+        var result = new CoopStepResult(moved1, moved2, false, false);
 
-        if (player1.CurrentLane != player2.CurrentLane) return;
+        if (player1.CurrentLane != player2.CurrentLane) return result;
 
         IsMerged = true;
         player1EntryLane = moved1 ? from1 : (int?)null;
         player2EntryLane = moved2 ? from2 : (int?)null;
+        return result;
     }
 
     private void Split(float time, float cooldownSeconds)
@@ -100,5 +105,31 @@ public class CoopLanes
     private static int Opposite(int edgeLane)
     {
         return LEFT_LANE + RIGHT_LANE - edgeLane;
+    }
+}
+
+/// <summary>
+/// <see cref="CoopLanes.Step"/> 한 번에서 실제로 일어난 일. 이동은 자기 입력으로 레일이 바뀐 경우만,
+/// 분리는 합체 중 분리가 일어났을 때 분리 입력을 넣은 플레이어만 true다.
+/// </summary>
+public readonly struct CoopStepResult
+{
+    public readonly bool Player1Moved;
+    public readonly bool Player2Moved;
+    public readonly bool Player1Split;
+    public readonly bool Player2Split;
+
+    public CoopStepResult(bool player1Moved, bool player2Moved, bool player1Split, bool player2Split)
+    {
+        Player1Moved = player1Moved;
+        Player2Moved = player2Moved;
+        Player1Split = player1Split;
+        Player2Split = player2Split;
+    }
+
+    /// <summary>player는 0(Player1)·1(Player2)이다.</summary>
+    public bool HasMoved(int player)
+    {
+        return player == 0 ? Player1Moved : Player2Moved;
     }
 }

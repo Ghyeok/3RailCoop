@@ -1,0 +1,96 @@
+/// <summary>
+/// 플레이어별 사망·암살 횟수를 스테이지 재시도 동안 누적하고 암살을 판정한다 (D-015, Game_Design §4 사망과 암살 기록).
+/// 플레이어 번호는 0(Player1)·1(Player2)이다.
+/// 암살: 한 플레이어만 분리한 뒤 정해진 시간 안에 상대가 직접 이동하지 않은 채 사망하면 분리한 플레이어의 암살을 올린다.
+/// 분리한 플레이어가 같은 시도에서 함께 사망하면 암살이 아니다(분리한 플레이어는 살아 있어야 한다, D-016).
+/// </summary>
+public class KillDeathRecord
+{
+    public const int PLAYER_COUNT = 2;
+
+    private readonly int[] deaths = new int[PLAYER_COUNT];
+    private readonly int[] kills = new int[PLAYER_COUNT];
+    private readonly bool[] diedThisAttempt = new bool[PLAYER_COUNT];
+
+    // 암살 후보: 혼자 분리한 플레이어와 분리 시각. 상대가 직접 이동하거나 두 플레이어가 함께 분리하면 지운다.
+    private int? splitter;
+    private float splitTime;
+
+    // 이번 시도에서 암살을 받은 플레이어. 같은 프레임의 사망은 어느 순서로든 기록되므로, 나중에 그 플레이어가 사망하면 되돌린다.
+    private int? killAwardedTo;
+
+    public KillDeathRecord(float assassinationWindowSeconds)
+    {
+        AssassinationWindowSeconds = assassinationWindowSeconds;
+    }
+
+    /// <summary>분리 뒤 이 시간(초) 안의 상대 사망을 암살로 본다. 플레이 중에 바꾸면 다음 사망 판정부터 적용한다.</summary>
+    public float AssassinationWindowSeconds { get; set; }
+
+    public int GetDeaths(int player) => deaths[player];
+    public int GetKills(int player) => kills[player];
+
+    /// <summary>
+    /// 한 판정 단위(프레임)의 분리·이동 결과를 반영한다.
+    /// </summary>
+    public void RecordStep(float time, CoopStepResult step)
+    {
+        if (step.Player1Split || step.Player2Split)
+        {
+            // 같은 프레임에 두 플레이어가 모두 분리하면 암살로 기록하지 않는다. 한 기기의 공용 분리 키가 이 경우다.
+            splitter = step.Player1Split && step.Player2Split ? (int?)null : step.Player1Split ? 0 : 1;
+            splitTime = time;
+            return;
+        }
+
+        // 상대가 직접 이동해 레일이 바뀌었으면 이후 사망은 암살이 아니다. 쿨타임으로 무시된 입력은 이동이 아니다.
+        if (splitter is int s && step.HasMoved(Opponent(s))) splitter = null;
+    }
+
+    /// <summary>
+    /// 플레이어의 사망을 기록한다. 이번 시도에서 이미 사망했으면 무시하고 false를 반환한다.
+    /// </summary>
+    public bool RecordDeath(float time, int player)
+    {
+        if (diedThisAttempt[player]) return false;
+
+        diedThisAttempt[player] = true;
+        deaths[player]++;
+
+        if (killAwardedTo == player)
+        {
+            kills[player]--;
+            killAwardedTo = null;
+        }
+
+        if (splitter is int s && s != player && !diedThisAttempt[s] && time - splitTime <= AssassinationWindowSeconds)
+        {
+            kills[s]++;
+            killAwardedTo = s;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 다음 시도를 시작한다. 재시도는 횟수를 이어서 누적하고, 클리어 뒤에는 resetCounts로 0부터 시작한다.
+    /// </summary>
+    public void StartNextAttempt(bool resetCounts)
+    {
+        splitter = null;
+        killAwardedTo = null;
+        for (int i = 0; i < PLAYER_COUNT; i++)
+        {
+            diedThisAttempt[i] = false;
+            if (!resetCounts) continue;
+
+            deaths[i] = 0;
+            kills[i] = 0;
+        }
+    }
+
+    private static int Opponent(int player)
+    {
+        return 1 - player;
+    }
+}

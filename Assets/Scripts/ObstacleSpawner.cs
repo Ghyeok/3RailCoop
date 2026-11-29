@@ -48,6 +48,9 @@ public class ObstacleSpawner : MonoBehaviour
     private readonly List<ObstaclePattern> attemptPatterns = new List<ObstaclePattern>();
     private readonly List<int> attemptCycles = new List<int>();
     private bool canSpawn;
+    private int lastObstacleCycleIndex = -1;
+    private int latestCycleIndex = -1;
+    private float latestCycleZ;
 
     /// <summary>무작위 모드는 스테이지 길이가 시도마다 달라 클리어 지점을 스포너가 정한다.</summary>
     public bool UsesAutoClearDistance => patternOrder == PatternOrder.Random;
@@ -57,6 +60,21 @@ public class ObstacleSpawner : MonoBehaviour
 
     /// <summary>이번 시도에서 마지막으로 장애물을 생성한 월드 Z. 아직 없거나 장애물이 하나도 없으면 null이다.</summary>
     public float? LastObstacleZ { get; private set; }
+
+    /// <summary>
+    /// 이번 시도의 마지막 장애물 Z를 생성 전에 예상한다 (진행 바, D-015). 아직 계획하지 않았거나 장애물이 없으면 null이다.
+    /// 사이클마다 실제 생성 Z로 다시 맞추므로 대기 지연이 쌓여도 예상이 크게 어긋나지 않는다.
+    /// </summary>
+    public float? EstimateLastObstacleZ(float forwardSpeed)
+    {
+        if (lastObstacleCycleIndex < 0 || latestCycleIndex < 0) return null;
+
+        // 마지막 장애물을 이미 생성했으면 뒤따르는 빈 사이클과 관계없이 실제 Z를 쓴다.
+        if (latestCycleIndex >= lastObstacleCycleIndex) return LastObstacleZ;
+
+        int remainingCycles = Math.Max(0, lastObstacleCycleIndex - latestCycleIndex);
+        return StageProgress.EstimateLastObstacleZ(latestCycleZ, remainingCycles, cycleIntervalSeconds, forwardSpeed);
+    }
 
     private void Start()
     {
@@ -122,7 +140,9 @@ public class ObstacleSpawner : MonoBehaviour
         if (patternOrder == PatternOrder.Random) PlanRandomAttemptCycles();
         else ResolveFixedAttemptCycles();
 
-        if (!attemptCycles.Exists(cycle => cycle != 0))
+        latestCycleIndex = -1;
+        lastObstacleCycleIndex = attemptCycles.FindLastIndex(cycle => cycle != 0);
+        if (lastObstacleCycleIndex < 0)
         {
             Debug.LogError("장애물 패턴 설정 오류: 장애물이 있는 유효한 패턴이 없어 장애물 없이 진행합니다.", this);
         }
@@ -132,6 +152,8 @@ public class ObstacleSpawner : MonoBehaviour
         {
             if (i > 0) yield return wait;
             if (SpawnCycle(attemptCycles[i], out float spawnZ)) LastObstacleZ = spawnZ;
+            latestCycleIndex = i;
+            latestCycleZ = spawnZ;
         }
 
         HasFinishedSpawning = true;

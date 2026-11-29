@@ -7,10 +7,11 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody))]
 public class PlayerHitbox : MonoBehaviour
 {
-    public event Action HitObstacle;
+    /// <summary>장애물에 닿은 히트박스를 넘긴다. 같은 물리 단계에 두 플레이어가 함께 닿을 수 있다.</summary>
+    public event Action<PlayerHitbox> HitObstacle;
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.GetComponentInParent<Obstacle>() != null) HitObstacle?.Invoke();
+        if (other.GetComponentInParent<Obstacle>() != null) HitObstacle?.Invoke(this);
     }
 }

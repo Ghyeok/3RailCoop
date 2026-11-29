@@ -187,9 +187,64 @@ public class CoopLanesTests
     {
         var lanes = new CoopLanes(1, 3);
 
-        lanes.Step(0f, 0, 0, true, true, COOLDOWN);
+        CoopStepResult step = lanes.Step(0f, 0, 0, true, true, COOLDOWN);
 
         Assert.IsFalse(lanes.IsMerged);
         AssertLanes(lanes, 1, 3);
+        Assert.IsFalse(step.Player1Split || step.Player2Split, "분리가 일어나지 않았으면 분리로 보고하지 않는다");
+    }
+
+    [Test]
+    public void StepResult_ReportsOnlyMovesThatChangedLane()
+    {
+        // 암살 판정은 실제로 레일이 바뀐 이동만 상대의 회피로 본다 (D-015).
+        var lanes = new CoopLanes(1, 3);
+
+        CoopStepResult moved = lanes.Step(0f, -1, -1, false, false, COOLDOWN);
+        Assert.IsFalse(moved.Player1Moved, "끝 레일에서 바깥 이동은 레일이 바뀌지 않는다");
+        Assert.IsTrue(moved.Player2Moved);
+
+        CoopStepResult cooling = lanes.Step(COOLDOWN / 2f, 0, -1, false, false, COOLDOWN);
+        Assert.IsFalse(cooling.Player2Moved, "쿨타임으로 무시된 입력은 이동이 아니다");
+    }
+
+    [Test]
+    public void StepResult_MoveThatMerges_ReportsMove()
+    {
+        var lanes = new CoopLanes(1, 2);
+
+        CoopStepResult step = lanes.Step(0f, 0, -1, false, false, COOLDOWN);
+
+        Assert.IsTrue(lanes.IsMerged);
+        Assert.IsTrue(step.Player2Moved);
+        Assert.IsFalse(step.Player1Moved);
+    }
+
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public void StepResult_Split_ReportsWhoSplitAndNoMoves(bool split1, bool split2)
+    {
+        var lanes = new CoopLanes(1, 2);
+        lanes.Step(0f, 0, -1, false, false, COOLDOWN);
+
+        CoopStepResult step = lanes.Step(1f, 1, 1, split1, split2, COOLDOWN);
+
+        Assert.IsFalse(lanes.IsMerged);
+        Assert.AreEqual(split1, step.Player1Split);
+        Assert.AreEqual(split2, step.Player2Split);
+        Assert.IsFalse(step.Player1Moved || step.Player2Moved, "분리한 프레임의 이동 입력은 버린다");
+    }
+
+    [Test]
+    public void StepResult_MergedWithoutSplit_ReportsNothing()
+    {
+        var lanes = new CoopLanes(1, 2);
+        lanes.Step(0f, 0, -1, false, false, COOLDOWN);
+
+        CoopStepResult step = lanes.Step(1f, 1, 1, false, false, COOLDOWN);
+
+        Assert.IsTrue(lanes.IsMerged);
+        Assert.IsFalse(step.Player1Moved || step.Player2Moved || step.Player1Split || step.Player2Split);
     }
 }

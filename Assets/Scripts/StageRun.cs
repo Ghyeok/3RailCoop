@@ -15,6 +15,8 @@ public class StageRun
     public float Distance { get; private set; }
     public float TargetDistance { get; private set; }
 
+    private float? gameOverTime;
+
     /// <summary>진행 중일 때만 이동·분리 입력과 전진을 받는다.</summary>
     public bool IsPlaying => State == StageState.Playing;
 
@@ -43,14 +45,24 @@ public class StageRun
     }
 
     /// <summary>
-    /// 플레이어가 장애물에 부딪혔다. 진행 중이면 게임 오버로 바꾸고 true를 반환한다.
+    /// 플레이어가 time(물리 단계 시각)에 장애물에 부딪혔다. 진행 중이면 게임 오버로 바꾸고 true를 반환한다.
     /// </summary>
-    public bool ReportCollision()
+    public bool ReportCollision(float time)
     {
         if (!IsPlaying) return false;
 
         State = StageState.GameOver;
+        gameOverTime = time;
         return true;
+    }
+
+    /// <summary>
+    /// time에 일어난 충돌을 사망으로 셀지 판정한다. 진행 중이거나 게임 오버가 된 물리 단계와 같은 시각이면 true다.
+    /// 합체 중이거나 두 플레이어가 함께 부딪히면 같은 단계에 충돌이 여러 번 들어온다 (D-015).
+    /// </summary>
+    public bool CountsAsDeath(float time)
+    {
+        return IsPlaying || (State == StageState.GameOver && time == gameOverTime);
     }
 
     /// <summary>
@@ -62,6 +74,7 @@ public class StageRun
 
         Distance = 0f;
         State = StageState.Playing;
+        gameOverTime = null;
         return true;
     }
 }

@@ -7,7 +7,8 @@ using UnityEngine;
 using UnityEngine.TestTools;
 
 /// <summary>
-/// 충돌 → 게임 오버 → 재시도, 목표 거리 클리어의 씬 통합 (S-302), 무작위 모드의 자동 클리어 지점 (S-502).
+/// 충돌 → 게임 오버 → 재시도, 목표 거리 클리어의 씬 통합 (S-302), 무작위 모드의 자동 클리어 지점 (S-502),
+/// 사망 기록·진행 바 (S-602).
 /// </summary>
 public class StageControllerTests
 {
@@ -69,7 +70,7 @@ public class StageControllerTests
         Assert.IsTrue(lanes.IsMerged);
 
         // 게임 오버로 만든 뒤 재시도한다.
-        typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, null);
+        typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
         stage.Retry();
 
         CoopLanes reset = GetLanes();
@@ -162,6 +163,128 @@ public class StageControllerTests
         Assert.That(coop.TravelledDistance, Is.GreaterThanOrEqualTo(6f));
     }
 
+    [UnityTest]
+    public IEnumerator Collision_RecordsDeathOfHitPlayer_AndRetryAccumulates()
+    {
+        // Player1(1번 레일) 앞에만 장애물이 있다. 재시도해도 같은 장애물에 다시 부딪힌다.
+        CreateObstacle(new Vector3(-4f, 0f, 1.5f));
+        StageController stage = CreateStage(1000f);
+
+        for (int attempt = 1; attempt <= 2; attempt++)
+        {
+            yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 2f);
+            Assert.AreEqual(StageState.GameOver, stage.State);
+            Assert.AreEqual(attempt, stage.Record.GetDeaths(0), "부딪힌 Player1의 사망이 재시도 동안 누적된다");
+            Assert.AreEqual(0, stage.Record.GetDeaths(1), "부딪히지 않은 Player2는 사망이 아니다");
+            Assert.AreEqual(0, stage.Record.GetKills(0) + stage.Record.GetKills(1), "로컬은 공용 분리 키라 암살이 없다");
+
+            stage.Retry();
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator MergedCollision_RecordsDeathForBothPlayers()
+    {
+        StageController stage = CreateStage(1000f);
+        yield return null;
+
+        // 1번·3번에서 중앙으로 들어와 합체하고, 두 플레이어 앞에 장애물을 둔다.
+        GetLanes().Step(Time.time, 1, -1, false, false, 0f);
+        Assert.IsTrue(GetLanes().IsMerged);
+        player1.position = new Vector3(0f, 0f, player1.position.z);
+        player2.position = new Vector3(0f, 0f, player2.position.z);
+        CreateObstacle(new Vector3(0f, 0f, player1.position.z + 1.5f));
+
+        yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 2f);
+
+        Assert.AreEqual(StageState.GameOver, stage.State);
+        Assert.AreEqual(1, stage.Record.GetDeaths(0));
+        Assert.AreEqual(1, stage.Record.GetDeaths(1), "게임 오버가 된 프레임에 함께 닿은 플레이어도 사망이다");
+    }
+
+    [UnityTest]
+    public IEnumerator Clear_KeepsRecord_ThenRetryResetsIt()
+    {
+        GameObject obstacle = CreateObstacle(new Vector3(-4f, 0f, 1.5f));
+        StageController stage = CreateStage(1000f);
+        yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 2f);
+        Assert.AreEqual(1, stage.Record.GetDeaths(0));
+
+        // 장애물을 치우고 짧은 목표 거리로 클리어한다.
+        Object.Destroy(obstacle);
+        SetStageField(stage, "targetDistance", 1f);
+        stage.Retry();
+        yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 2f);
+        Assert.AreEqual(StageState.Cleared, stage.State);
+        Assert.AreEqual(1, stage.Record.GetDeaths(0), "클리어 화면에서는 기록을 유지한다");
+
+        stage.Retry();
+
+        Assert.AreEqual(0, stage.Record.GetDeaths(0), "클리어 뒤 다시 시작하면 0부터 센다");
+    }
+
+    [UnityTest]
+    public IEnumerator ProgressBar_RisesEveryFrame_FullAtClear_ResetsOnRetry()
+    {
+        StageController stage = CreateStage(3f);
+        RectTransform fill = CreateProgressFill();
+        SetStageField(stage, "progressFill", fill);
+
+        float previous = 0f;
+        int risingFrames = 0;
+        while (stage.State == StageState.Playing)
+        {
+            yield return null;
+            Assert.That(stage.ProgressValue, Is.GreaterThanOrEqualTo(previous), "진행 바는 줄어들지 않는다");
+            if (stage.ProgressValue > previous) risingFrames++;
+            previous = stage.ProgressValue;
+            Assert.AreEqual(stage.ProgressValue, fill.anchorMax.x, 1e-6f, "채움 앵커가 진행 값을 따른다");
+        }
+
+        Assert.AreEqual(StageState.Cleared, stage.State);
+        Assert.That(risingFrames, Is.GreaterThan(3), "여러 프레임에 걸쳐 조금씩 올라간다");
+        Assert.AreEqual(1f, stage.ProgressValue);
+
+        stage.Retry();
+
+        Assert.AreEqual(0f, stage.ProgressValue);
+        Assert.AreEqual(0f, fill.anchorMax.x);
+    }
+
+    [UnityTest]
+    public IEnumerator RandomMode_ProgressUsesEstimateBeforeLastObstacle()
+    {
+        StageController stage = CreateStage(1000f);
+        ObstacleSpawner spawner = CreateRandomSpawner(2);
+        SetSpawnerField(spawner, "cycleIntervalSeconds", 1f);
+        SetStageField(stage, "obstacleSpawner", spawner);
+        SetStageField(stage, "clearMarginAfterLastObstacle", CLEAR_MARGIN);
+        spawner.gameObject.SetActive(true);
+
+        yield return new WaitForSeconds(0.5f);
+
+        // 빈 사이클 1개 뒤 장애물: 예상 마지막 Z = 시작 Z + 생성 거리(2) + 1 × 간격(1초) × 속도.
+        Assert.IsFalse(spawner.HasFinishedSpawning, "마지막 장애물을 아직 생성하지 않았다");
+        float estimatedClear = 2f + coop.ForwardSpeed + CLEAR_MARGIN;
+        Assert.That(stage.ProgressValue, Is.GreaterThan(0f), "클리어 지점이 정해지기 전에도 진행 바가 올라간다");
+        Assert.AreEqual(coop.TravelledDistance / estimatedClear, stage.ProgressValue, 0.05f);
+
+        yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 5f);
+
+        Assert.AreEqual(StageState.Cleared, stage.State);
+        Assert.AreEqual(1f, stage.ProgressValue);
+    }
+
+    private RectTransform CreateProgressFill()
+    {
+        var fill = new GameObject("TestProgressFill", typeof(RectTransform));
+        created.Add(fill);
+        var rect = (RectTransform)fill.transform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = new Vector2(0.5f, 1f);
+        return rect;
+    }
+
     private StageController CreateStage(float targetDistance)
     {
         player1 = CreatePlayer("TestPlayer1", -4f);
@@ -204,13 +327,14 @@ public class StageControllerTests
         return player.transform;
     }
 
-    private void CreateObstacle(Vector3 position)
+    private GameObject CreateObstacle(Vector3 position)
     {
         var obstacle = new GameObject("TestObstacle");
         created.Add(obstacle);
         obstacle.transform.position = position;
         obstacle.AddComponent<BoxCollider>();
         obstacle.AddComponent<Obstacle>();
+        return obstacle;
     }
 
     private CoopLanes GetLanes()

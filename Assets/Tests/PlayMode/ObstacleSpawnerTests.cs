@@ -286,6 +286,25 @@ public class ObstacleSpawnerTests
     }
 
     [UnityTest]
+    public IEnumerator Random_EstimateUsesActualLastObstacleZ_WhenTrailingEmptyCyclesRemain()
+    {
+        // 패턴이 빈 사이클로 끝나도, 마지막 장애물을 생성한 뒤의 예상은 실제 Z다 (S-602 진행 바).
+        ObstacleSpawner spawner = CreateRandomSpawner(
+            new List<(List<int>, int)> { (new List<int> { 2, 0, 0 }, 1) }, 1, new[] { (1, 100f) }, 0, 0.2f);
+        spawner.gameObject.SetActive(true);
+        yield return null;
+        Assert.AreEqual(SPAWN_DISTANCE, spawner.LastObstacleZ.Value, 0.001f);
+
+        // 전진 기준을 옮긴 뒤 빈 사이클이 생성되어도 예상이 앞으로 밀리지 않는다.
+        var reference = (Transform)typeof(ObstacleSpawner).GetField("forwardReference", FIELD_FLAGS).GetValue(spawner);
+        reference.position += Vector3.forward * 10f;
+        yield return new WaitForSeconds(0.25f);
+        Assert.IsFalse(spawner.HasFinishedSpawning, "빈 사이클이 아직 남아 있다");
+
+        Assert.AreEqual(SPAWN_DISTANCE, spawner.EstimateLastObstacleZ(5f).Value, 0.001f);
+    }
+
+    [UnityTest]
     public IEnumerator Random_RestartPicksAgain()
     {
         Random.InitState(502);
