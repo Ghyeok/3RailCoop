@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 
 /// <summary>
 /// 충돌 → 게임 오버 → 재시도, 목표 거리 클리어의 씬 통합 (S-302), 무작위 모드의 자동 클리어 지점 (S-502),
-/// 사망 기록·진행 바 (S-602).
+/// 사망 기록·진행 바 (S-602), 클리어 판정 뒤 여유 시간과 클리어 화면 (S-306).
 /// </summary>
 public class StageControllerTests
 {
@@ -121,16 +121,108 @@ public class StageControllerTests
         {
             yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 5f);
 
+            Assert.AreEqual(StageState.Clearing, stage.State);
+            AssertConfirmedJustAfterLastObstacle(spawner);
+
+            yield return WaitUntilOrTimeout(() => stage.State == StageState.Cleared, 5f);
             Assert.AreEqual(StageState.Cleared, stage.State);
-            Assert.IsTrue(spawner.LastObstacleZ.HasValue);
-            float clearDistance = spawner.LastObstacleZ.Value - coop.StartZ + CLEAR_MARGIN;
-            Assert.That(coop.TravelledDistance, Is.GreaterThanOrEqualTo(clearDistance));
-            Assert.That(coop.TravelledDistance, Is.LessThanOrEqualTo(clearDistance + coop.ForwardSpeed * Time.maximumDeltaTime),
-                "클리어는 클리어 지점을 넘은 첫 프레임에 일어난다");
 
             stage.Retry();
             Assert.AreEqual(StageState.Playing, stage.State);
         }
+    }
+
+    [UnityTest]
+    public IEnumerator FixedMode_ClearsJustAfterLastObstacle_WithoutWaitingForTrailingEmptyCycles()
+    {
+        // 고정 순서 모드도 Inspector 목표 거리(1000)가 아니라 마지막 장애물 직후에 판정한다 (D-017).
+        StageController stage = CreateStage(1000f);
+        ObstacleSpawner spawner = CreateSpawner(new List<int> { 0, 2, 0, 0, 0 }, ObstacleSpawner.PatternOrder.Fixed);
+        SetSpawnerField(spawner, "cycleIntervalSeconds", 0.5f);
+        SetStageField(stage, "obstacleSpawner", spawner);
+        SetStageField(stage, "clearMarginAfterLastObstacle", CLEAR_MARGIN);
+        spawner.gameObject.SetActive(true);
+
+        yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 5f);
+
+        Assert.AreEqual(StageState.Clearing, stage.State);
+        Assert.IsFalse(spawner.HasFinishedSpawning, "마지막 장애물 뒤 빈 사이클을 기다리지 않는다");
+        AssertConfirmedJustAfterLastObstacle(spawner);
+    }
+
+    [UnityTest]
+    public IEnumerator Clearing_IgnoresCollision_KeepsMoving_ThenShowsClearAfterLastObstacleDespawned()
+    {
+        StageController stage = CreateStage(1000f);
+        ObstacleSpawner spawner = CreateRandomSpawner(2);
+        SetStageField(stage, "obstacleSpawner", spawner);
+        SetStageField(stage, "clearMarginAfterLastObstacle", CLEAR_MARGIN);
+        spawner.gameObject.SetActive(true);
+        int hits = 0;
+        player1.GetComponent<PlayerHitbox>().HitObstacle += _ => hits++;
+
+        yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 5f);
+        Assert.AreEqual(StageState.Clearing, stage.State);
+        Assert.AreEqual(1f, stage.ProgressValue, "판정하면 진행 바가 가득 찬다");
+
+        // 판정 뒤 Player1 앞에 장애물을 두어 부딪히게 한다.
+        CreateObstacle(new Vector3(-4f, 0f, player1.position.z + 1.5f));
+        float judgedZ = player1.position.z;
+        yield return WaitUntilOrTimeout(() => hits > 0, 1f);
+
+        Assert.AreEqual(1, hits, "판정 뒤 장애물에 닿았다");
+        Assert.AreEqual(StageState.Clearing, stage.State, "판정 뒤 충돌은 게임 오버가 아니다");
+        Assert.AreEqual(0, stage.Record.GetDeaths(0), "판정 뒤 충돌은 사망이 아니다");
+        Assert.IsTrue(coop.enabled, "판정 뒤에도 이동·분리 입력을 받는다");
+        Assert.That(player1.position.z, Is.GreaterThan(judgedZ), "판정 뒤에도 전진한다");
+        Assert.IsFalse(spawner.HasDespawnedLastObstacle, "마지막 장애물이 아직 남아 있다");
+
+        yield return WaitUntilOrTimeout(() => stage.State == StageState.Cleared, 5f);
+
+        Assert.AreEqual(StageState.Cleared, stage.State);
+        Assert.IsTrue(spawner.HasDespawnedLastObstacle, "마지막 장애물 사이클이 지워진 뒤 띄운다");
+        Assert.IsFalse(coop.enabled, "클리어 화면에서는 전진·입력을 멈춘다");
+        Assert.AreEqual(1f, stage.ProgressValue);
+        float stoppedZ = player1.position.z;
+        yield return new WaitForSeconds(0.1f);
+        Assert.AreEqual(stoppedZ, player1.position.z);
+    }
+
+    [UnityTest]
+    public IEnumerator Retry_IgnoredBeforeClearShown_ThenResetsRecordAndProgress()
+    {
+        StageController stage = CreateStage(1000f);
+        ObstacleSpawner spawner = CreateRandomSpawner(2);
+        SetStageField(stage, "obstacleSpawner", spawner);
+        SetStageField(stage, "clearMarginAfterLastObstacle", CLEAR_MARGIN);
+        spawner.gameObject.SetActive(true);
+        yield return null;
+
+        // 사망 기록을 하나 남기고 다시 시작한다.
+        typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
+        stage.Retry();
+        Assert.AreEqual(1, stage.Record.GetDeaths(0));
+
+        yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 5f);
+        Assert.AreEqual(StageState.Clearing, stage.State);
+        float z = player1.position.z;
+
+        stage.Retry();
+
+        Assert.AreEqual(StageState.Clearing, stage.State, "클리어 화면 전의 재시도는 무시한다");
+        Assert.AreEqual(z, player1.position.z, "위치를 되돌리지 않는다");
+        Assert.AreEqual(1, stage.Record.GetDeaths(0));
+        Assert.AreEqual(1f, stage.ProgressValue);
+
+        yield return WaitUntilOrTimeout(() => stage.State == StageState.Cleared, 5f);
+        Assert.AreEqual(StageState.Cleared, stage.State);
+
+        stage.Retry();
+
+        Assert.AreEqual(StageState.Playing, stage.State);
+        Assert.AreEqual(0f, player1.position.z);
+        Assert.AreEqual(0, stage.Record.GetDeaths(0), "클리어 화면 뒤 다시 시작하면 기록을 0으로 만든다");
+        Assert.AreEqual(0f, stage.ProgressValue, "진행 바를 0으로 만든다");
     }
 
     [UnityTest]
@@ -271,8 +363,20 @@ public class StageControllerTests
 
         yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 5f);
 
-        Assert.AreEqual(StageState.Cleared, stage.State);
+        Assert.AreEqual(StageState.Clearing, stage.State);
         Assert.AreEqual(1f, stage.ProgressValue);
+    }
+
+    /// <summary>
+    /// 판정이 클리어 지점(마지막 장애물 Z + 여유)을 넘은 첫 프레임에 일어났는지 확인한다.
+    /// </summary>
+    private void AssertConfirmedJustAfterLastObstacle(ObstacleSpawner spawner)
+    {
+        Assert.IsTrue(spawner.LastObstacleZ.HasValue);
+        float clearDistance = spawner.LastObstacleZ.Value - coop.StartZ + CLEAR_MARGIN;
+        Assert.That(coop.TravelledDistance, Is.GreaterThanOrEqualTo(clearDistance));
+        Assert.That(coop.TravelledDistance, Is.LessThanOrEqualTo(clearDistance + coop.ForwardSpeed * Time.maximumDeltaTime),
+            "클리어는 클리어 지점을 넘은 첫 프레임에 일어난다");
     }
 
     private RectTransform CreateProgressFill()
@@ -347,19 +451,28 @@ public class StageControllerTests
     /// </summary>
     private ObstacleSpawner CreateRandomSpawner(int cycle)
     {
-        var prefab = new GameObject("TestRandomObstacle");
+        return CreateSpawner(new List<int> { cycle }, ObstacleSpawner.PatternOrder.Random);
+    }
+
+    /// <summary>
+    /// 패턴 하나짜리 스포너. 무작위 모드는 패턴 앞에 빈 사이클 1개를 넣는다.
+    /// </summary>
+    private ObstacleSpawner CreateSpawner(List<int> cycles, ObstacleSpawner.PatternOrder order)
+    {
+        var prefab = new GameObject("TestSpawnedObstacle");
         prefab.AddComponent<Obstacle>();
         var pattern = ScriptableObject.CreateInstance<ObstaclePattern>();
-        typeof(ObstaclePattern).GetField("cycles", FIELD_FLAGS).SetValue(pattern, new List<int> { cycle });
+        typeof(ObstaclePattern).GetField("cycles", FIELD_FLAGS).SetValue(pattern, cycles);
 
-        var spawnerObject = new GameObject("TestRandomSpawner");
+        var spawnerObject = new GameObject("TestSpawner");
         spawnerObject.SetActive(false);
         ObstacleSpawner spawner = spawnerObject.AddComponent<ObstacleSpawner>();
         SetSpawnerField(spawner, "obstaclePrefab", prefab);
         SetSpawnerField(spawner, "forwardReference", player1);
         SetSpawnerField(spawner, "spawnDistance", 2f);
         SetSpawnerField(spawner, "cycleIntervalSeconds", 0.1f);
-        SetSpawnerField(spawner, "patternOrder", ObstacleSpawner.PatternOrder.Random);
+        SetSpawnerField(spawner, "patternOrder", order);
+        SetSpawnerField(spawner, "patterns", new List<ObstaclePattern> { pattern });
         SetSpawnerField(spawner, "randomPatternPool", new List<ObstaclePattern> { pattern });
         SetSpawnerField(spawner, "randomPatternCount", 1);
         SetSpawnerField(spawner, "difficultyShares", new List<ObstacleSpawner.DifficultyShare> { new ObstacleSpawner.DifficultyShare() });

@@ -363,11 +363,11 @@ public class ObstacleSpawnerTests
     }
 
     [Test]
-    public void FixedOrder_IsDefault_AndDoesNotUseAutoClearDistance()
+    public void FixedOrder_IsDefault()
     {
         ObstacleSpawner spawner = CreateSpawner(new List<int> { 1 }, 0.1f);
 
-        Assert.IsFalse(spawner.UsesAutoClearDistance);
+        Assert.AreEqual(ObstacleSpawner.PatternOrder.Fixed, typeof(ObstacleSpawner).GetField("patternOrder", FIELD_FLAGS).GetValue(spawner));
     }
 
     private ObstacleSpawner CreateRandomSpawner(

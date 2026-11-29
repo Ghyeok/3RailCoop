@@ -26,9 +26,9 @@ public class StageController : MonoBehaviour
     [Tooltip("진행 바 채움. 왼쪽부터 진행도만큼 가로 앵커를 늘린다.")]
     [SerializeField] private RectTransform progressFill;
 
-    [Tooltip("고정 순서 모드에서 이 거리만큼 전진하면 클리어한다. 무작위 모드는 스포너가 정한 클리어 지점(마지막 장애물 직후)을 쓴다. 마지막 장애물 Z(대략 전체 사이클 수 × 사이클 간격 × 전진 속도 + 생성 거리, 프레임 지연만큼 더 뒤)보다 커야 하므로 패턴·간격·속도를 바꾸면 다시 맞춘다.")]
+    [Tooltip("스포너가 없거나 꺼져 있거나 장애물을 하나도 생성하지 않을 때(설정 오류)만 이 거리만큼 전진하면 클리어한다. 평소에는 두 모드 모두 마지막 장애물 직후에 클리어한다 (D-017).")]
     [SerializeField, Min(0.01f)] private float targetDistance = 100f;
-    [Tooltip("무작위 모드에서 클리어 지점을 마지막 장애물보다 이만큼 뒤에 둔다.")]
+    [Tooltip("클리어 지점을 마지막 장애물보다 이만큼 뒤에 둔다.")]
     [SerializeField, Min(0f)] private float clearMarginAfterLastObstacle = 2f;
     [SerializeField] private Key retryKey = Key.R;
     [Tooltip("한 플레이어만 분리한 뒤 이 시간(초) 안에 상대가 직접 이동하지 않은 채 사망하면 암살로 기록한다 (D-015).")]
@@ -90,11 +90,19 @@ public class StageController : MonoBehaviour
             // 플레이어가 실제로 전진한 거리를 기준으로 진행한다.
             run.Advance(coopController.TravelledDistance - run.Distance);
 
-            // 무작위 모드는 마지막 장애물을 생성하기 전까지 클리어 지점을 몰라 예상 클리어 거리로 진행 바를 채운다.
+            // 마지막 장애물을 생성하기 전까지 클리어 지점을 몰라 예상 클리어 거리로 진행 바를 채운다. 클리어를 확정하면 가득 찬다.
             progress.Update(run.Distance, float.IsPositiveInfinity(target) ? GetEstimatedClearDistance() : target);
             UpdateProgressFill();
 
-            if (!run.IsPlaying) EndRun();
+            // 기다릴 장애물이 없으면(설정 오류) 판정한 프레임에 바로 클리어 화면을 띄운다.
+            if (run.State == StageState.Clearing) TryShowClear();
+            return;
+        }
+
+        // 클리어 화면을 띄우기 전에는 전진·조작을 계속하고 재시도 입력은 무시한다 (D-017).
+        if (run.State == StageState.Clearing)
+        {
+            TryShowClear();
             return;
         }
 
@@ -103,7 +111,7 @@ public class StageController : MonoBehaviour
     }
 
     /// <summary>
-    /// 게임 오버나 클리어 뒤 스테이지 처음부터 다시 시작한다. 진행 중이면 무시한다.
+    /// 게임 오버나 클리어 화면 뒤 스테이지 처음부터 다시 시작한다. 진행 중이거나 클리어 화면을 띄우기 전이면 무시한다.
     /// </summary>
     public void Retry()
     {
@@ -125,21 +133,34 @@ public class StageController : MonoBehaviour
     }
 
     /// <summary>
-    /// 고정 순서 모드는 Inspector 목표 거리, 무작위 모드는 마지막 장애물 직후를 클리어 지점으로 쓴다 (D-012).
-    /// 무작위 모드 스포너가 비활성이거나 장애물을 하나도 생성하지 않았으면(설정 오류) Inspector 목표 거리를 쓴다.
+    /// 두 모드 모두 마지막 장애물 사이클을 생성하면 그 직후를 클리어 지점으로 쓴다. 뒤따르는 빈 사이클은 기다리지 않는다 (D-012, D-017).
+    /// 스포너가 없거나 비활성이거나 장애물을 하나도 생성하지 않았으면(설정 오류) Inspector 목표 거리를 쓴다.
     /// </summary>
     private float GetTargetDistance()
     {
-        if (obstacleSpawner == null || !obstacleSpawner.isActiveAndEnabled || !obstacleSpawner.UsesAutoClearDistance) return targetDistance;
-        if (!obstacleSpawner.HasFinishedSpawning) return float.PositiveInfinity;
+        if (obstacleSpawner == null || !obstacleSpawner.isActiveAndEnabled) return targetDistance;
 
-        return obstacleSpawner.LastObstacleZ is float lastObstacleZ
-            ? StagePatternPlanner.GetClearDistance(coopController.StartZ, lastObstacleZ, clearMarginAfterLastObstacle)
-            : targetDistance;
+        if (obstacleSpawner.HasSpawnedLastObstacle && obstacleSpawner.LastObstacleZ is float lastObstacleZ)
+            return StagePatternPlanner.GetClearDistance(coopController.StartZ, lastObstacleZ, clearMarginAfterLastObstacle);
+
+        return obstacleSpawner.HasFinishedSpawning ? targetDistance : float.PositiveInfinity;
     }
 
     /// <summary>
-    /// 무작위 모드에서 마지막 장애물을 생성하기 전의 예상 클리어 거리. 스포너가 아직 계획하지 않았으면 무한대다.
+    /// 클리어 확정 뒤 마지막 장애물 사이클이 모두 지워지면 클리어 화면을 띄운다 (D-017, S-305 정리 기준).
+    /// 클리어 지점을 Inspector 목표 거리로 정했으면(스포너 없음·비활성·장애물 없음) 기다릴 장애물이 없어 바로 띄운다.
+    /// </summary>
+    private void TryShowClear()
+    {
+        bool waitsForLastObstacle = obstacleSpawner != null && obstacleSpawner.isActiveAndEnabled
+            && obstacleSpawner.HasSpawnedLastObstacle && !obstacleSpawner.HasDespawnedLastObstacle;
+        if (waitsForLastObstacle || !run.ShowClear()) return;
+
+        EndRun();
+    }
+
+    /// <summary>
+    /// 마지막 장애물을 생성하기 전의 예상 클리어 거리. 스포너가 아직 계획하지 않았으면 무한대다.
     /// </summary>
     private float GetEstimatedClearDistance()
     {
@@ -179,7 +200,7 @@ public class StageController : MonoBehaviour
     {
         if (messageText == null) return;
 
-        messageText.gameObject.SetActive(!run.IsPlaying);
+        messageText.gameObject.SetActive(run.State == StageState.GameOver || run.State == StageState.Cleared);
         messageText.text = run.State == StageState.GameOver ? GAME_OVER_MESSAGE : CLEAR_MESSAGE;
     }
 

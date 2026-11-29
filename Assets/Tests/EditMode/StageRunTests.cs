@@ -1,7 +1,7 @@
 using NUnit.Framework;
 
 /// <summary>
-/// 진행·게임 오버·클리어 상태 전이 (S-302).
+/// 진행·게임 오버·클리어 상태 전이 (S-302), 클리어 판정과 화면 표시 분리 (S-306).
 /// </summary>
 public class StageRunTests
 {
@@ -30,7 +30,7 @@ public class StageRunTests
         Assert.IsTrue(run.IsPlaying);
         run.Advance(1f);
 
-        Assert.AreEqual(StageState.Cleared, run.State);
+        Assert.AreEqual(StageState.Clearing, run.State);
     }
 
     [Test]
@@ -69,24 +69,24 @@ public class StageRunTests
     }
 
     [Test]
-    public void AcceptsInputOnlyWhilePlaying()
+    public void IsPlaying_OnlyBeforeGameOverOrClear()
     {
-        // StageController는 IsPlaying이 false인 동안 이동·분리 입력을 받지 않는다.
+        // StageController는 IsPlaying인 동안만 진행 거리를 늘린다. 게임 오버와 클리어 화면에서는 이동·분리 입력도 멈춘다.
         var run = new StageRun(TARGET);
         Assert.IsTrue(run.IsPlaying);
 
         run.ReportCollision(0f);
-        Assert.IsFalse(run.IsPlaying, "게임 오버 중 입력 무시");
+        Assert.IsFalse(run.IsPlaying, "게임 오버");
 
         run.Restart();
         Assert.IsTrue(run.IsPlaying);
 
         run.Advance(TARGET);
-        Assert.IsFalse(run.IsPlaying, "클리어 후 입력 무시");
+        Assert.IsFalse(run.IsPlaying, "클리어 확정");
     }
 
     [Test]
-    public void ReachingTargetDistance_Clears()
+    public void ReachingTargetDistance_ConfirmsClear_BeforeShowingIt()
     {
         var run = new StageRun(TARGET);
 
@@ -94,8 +94,37 @@ public class StageRunTests
         Assert.AreEqual(StageState.Playing, run.State);
 
         run.Advance(1f);
-        Assert.AreEqual(StageState.Cleared, run.State);
+        Assert.AreEqual(StageState.Clearing, run.State, "판정한 순간 클리어가 확정되고 화면 표시를 기다린다 (D-017)");
         Assert.IsFalse(run.IsPlaying);
+    }
+
+    [Test]
+    public void ShowClear_OnlyWhileClearing()
+    {
+        var run = new StageRun(TARGET);
+        Assert.IsFalse(run.ShowClear(), "진행 중");
+
+        run.Advance(TARGET);
+        Assert.IsTrue(run.ShowClear());
+        Assert.AreEqual(StageState.Cleared, run.State);
+        Assert.IsFalse(run.ShowClear(), "이미 띄움");
+
+        var gameOver = new StageRun(TARGET);
+        gameOver.ReportCollision(0f);
+        Assert.IsFalse(gameOver.ShowClear(), "게임 오버");
+        Assert.AreEqual(StageState.GameOver, gameOver.State);
+    }
+
+    [Test]
+    public void Collision_WhileClearing_IsIgnored()
+    {
+        // 판정 뒤 화면 표시 전의 충돌은 게임 오버·사망이 아니다 (D-017).
+        var run = new StageRun(TARGET);
+        run.Advance(TARGET);
+
+        Assert.IsFalse(run.CountsAsDeath(1f));
+        Assert.IsFalse(run.ReportCollision(1f));
+        Assert.AreEqual(StageState.Clearing, run.State);
     }
 
     [Test]
@@ -103,6 +132,7 @@ public class StageRunTests
     {
         var run = new StageRun(TARGET);
         run.Advance(TARGET);
+        run.ShowClear();
 
         Assert.IsFalse(run.ReportCollision(0f));
         Assert.AreEqual(StageState.Cleared, run.State);
@@ -126,11 +156,24 @@ public class StageRunTests
     {
         var run = new StageRun(TARGET);
         run.Advance(TARGET);
+        run.ShowClear();
 
         Assert.IsTrue(run.Restart());
 
         Assert.AreEqual(StageState.Playing, run.State);
         Assert.AreEqual(0f, run.Distance);
+    }
+
+    [Test]
+    public void Restart_WhileClearing_IsIgnored()
+    {
+        // 클리어 화면을 띄우기 전의 재시도는 무시한다 (D-017).
+        var run = new StageRun(TARGET);
+        run.Advance(TARGET);
+
+        Assert.IsFalse(run.Restart());
+        Assert.AreEqual(StageState.Clearing, run.State);
+        Assert.AreEqual(TARGET, run.Distance);
     }
 
     [Test]
