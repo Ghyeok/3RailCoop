@@ -52,14 +52,18 @@ public class ObstacleSpawner : MonoBehaviour
     private int latestCycleIndex = -1;
     private float latestCycleZ;
 
-    /// <summary>무작위 모드는 스테이지 길이가 시도마다 달라 클리어 지점을 스포너가 정한다.</summary>
-    public bool UsesAutoClearDistance => patternOrder == PatternOrder.Random;
-
     /// <summary>이번 시도의 사이클을 모두 생성했는지. 생성할 수 없는 설정이면 처음부터 true다.</summary>
     public bool HasFinishedSpawning { get; private set; }
 
     /// <summary>이번 시도에서 마지막으로 장애물을 생성한 월드 Z. 아직 없거나 장애물이 하나도 없으면 null이다.</summary>
     public float? LastObstacleZ { get; private set; }
+
+    /// <summary>이번 시도의 마지막 장애물 사이클을 생성했는지. 뒤따르는 빈 사이클은 기다리지 않는다 (클리어 판정, D-017).</summary>
+    public bool HasSpawnedLastObstacle => StageClearTiming.HasSpawnedLastObstacle(latestCycleIndex, lastObstacleCycleIndex);
+
+    /// <summary>이번 시도의 마지막 장애물 사이클이 모두 지워졌는지 (클리어 화면, D-017).</summary>
+    public bool HasDespawnedLastObstacle =>
+        StageClearTiming.HasDespawnedLastObstacle(latestCycleIndex, lastObstacleCycleIndex, spawnedObstacles.Count);
 
     /// <summary>
     /// 이번 시도의 마지막 장애물 Z를 생성 전에 예상한다 (진행 바, D-015). 아직 계획하지 않았거나 장애물이 없으면 null이다.

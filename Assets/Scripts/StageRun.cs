@@ -2,6 +2,11 @@ public enum StageState
 {
     Playing,
     GameOver,
+
+    /// <summary>클리어가 확정되고 클리어 화면을 띄우기 전의 여유 시간. 충돌은 무시하고 전진·조작은 계속된다 (D-017).</summary>
+    Clearing,
+
+    /// <summary>클리어 화면을 띄운 상태.</summary>
     Cleared
 }
 
@@ -17,7 +22,7 @@ public class StageRun
 
     private float? gameOverTime;
 
-    /// <summary>진행 중일 때만 이동·분리 입력과 전진을 받는다.</summary>
+    /// <summary>클리어 판정 전 진행 중인지. 진행 거리와 충돌은 이때만 받는다.</summary>
     public bool IsPlaying => State == StageState.Playing;
 
     public StageRun(float targetDistance)
@@ -26,7 +31,7 @@ public class StageRun
     }
 
     /// <summary>
-    /// 목표 거리를 바꾼다. 무작위 모드는 마지막 장애물을 생성한 뒤에 클리어 지점이 정해진다 (D-012).
+    /// 목표 거리를 바꾼다. 두 모드 모두 마지막 장애물을 생성한 뒤에 클리어 지점이 정해진다 (D-012, D-017).
     /// </summary>
     public void SetTargetDistance(float targetDistance)
     {
@@ -34,14 +39,25 @@ public class StageRun
     }
 
     /// <summary>
-    /// 진행 거리를 늘린다. 목표 거리에 도달하면 클리어한다. 진행 중이 아니면 무시한다.
+    /// 진행 거리를 늘린다. 목표 거리에 도달하면 클리어를 확정하고 화면 표시를 기다린다. 진행 중이 아니면 무시한다.
     /// </summary>
     public void Advance(float deltaDistance)
     {
         if (!IsPlaying) return;
 
         Distance += deltaDistance;
-        if (Distance >= TargetDistance) State = StageState.Cleared;
+        if (Distance >= TargetDistance) State = StageState.Clearing;
+    }
+
+    /// <summary>
+    /// 클리어 확정 뒤 클리어 화면을 띄운다. 여유 시간 중이 아니면 무시하고 false를 반환한다 (D-017).
+    /// </summary>
+    public bool ShowClear()
+    {
+        if (State != StageState.Clearing) return false;
+
+        State = StageState.Cleared;
+        return true;
     }
 
     /// <summary>
@@ -66,11 +82,11 @@ public class StageRun
     }
 
     /// <summary>
-    /// 게임 오버나 클리어 뒤 스테이지 처음부터 다시 시작한다. 진행 중이면 무시하고 false를 반환한다.
+    /// 게임 오버나 클리어 화면 뒤 스테이지 처음부터 다시 시작한다. 진행 중이거나 클리어 화면을 띄우기 전이면 무시하고 false를 반환한다.
     /// </summary>
     public bool Restart()
     {
-        if (IsPlaying) return false;
+        if (State != StageState.GameOver && State != StageState.Cleared) return false;
 
         Distance = 0f;
         State = StageState.Playing;
