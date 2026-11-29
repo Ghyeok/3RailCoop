@@ -38,7 +38,7 @@ public class StageRunTests
     {
         var run = new StageRun(TARGET);
 
-        Assert.IsTrue(run.ReportCollision());
+        Assert.IsTrue(run.ReportCollision(0f));
 
         Assert.AreEqual(StageState.GameOver, run.State);
         Assert.IsFalse(run.IsPlaying);
@@ -48,10 +48,10 @@ public class StageRunTests
     public void SecondCollision_IsIgnored()
     {
         var run = new StageRun(TARGET);
-        run.ReportCollision();
+        run.ReportCollision(0f);
 
         // 두 플레이어가 함께 부딪혀도 게임 오버는 한 번이다.
-        Assert.IsFalse(run.ReportCollision());
+        Assert.IsFalse(run.ReportCollision(0f));
         Assert.AreEqual(StageState.GameOver, run.State);
     }
 
@@ -60,7 +60,7 @@ public class StageRunTests
     {
         var run = new StageRun(TARGET);
         run.Advance(10f);
-        run.ReportCollision();
+        run.ReportCollision(0f);
 
         run.Advance(TARGET);
 
@@ -75,7 +75,7 @@ public class StageRunTests
         var run = new StageRun(TARGET);
         Assert.IsTrue(run.IsPlaying);
 
-        run.ReportCollision();
+        run.ReportCollision(0f);
         Assert.IsFalse(run.IsPlaying, "게임 오버 중 입력 무시");
 
         run.Restart();
@@ -104,7 +104,7 @@ public class StageRunTests
         var run = new StageRun(TARGET);
         run.Advance(TARGET);
 
-        Assert.IsFalse(run.ReportCollision());
+        Assert.IsFalse(run.ReportCollision(0f));
         Assert.AreEqual(StageState.Cleared, run.State);
     }
 
@@ -113,7 +113,7 @@ public class StageRunTests
     {
         var run = new StageRun(TARGET);
         run.Advance(30f);
-        run.ReportCollision();
+        run.ReportCollision(0f);
 
         Assert.IsTrue(run.Restart());
 
@@ -141,5 +141,44 @@ public class StageRunTests
 
         Assert.IsFalse(run.Restart());
         Assert.AreEqual(30f, run.Distance);
+    }
+
+    [Test]
+    public void CountsAsDeath_WhilePlaying()
+    {
+        var run = new StageRun(TARGET);
+
+        Assert.IsTrue(run.CountsAsDeath(1f));
+    }
+
+    [Test]
+    public void CountsAsDeath_OnlyInGameOverPhysicsStep()
+    {
+        // 게임 오버가 된 물리 단계의 충돌만 사망으로 센다. 같은 렌더 프레임의 다음 물리 단계는 세지 않는다 (D-015).
+        var run = new StageRun(TARGET);
+        run.ReportCollision(1f);
+
+        Assert.IsTrue(run.CountsAsDeath(1f));
+        Assert.IsFalse(run.CountsAsDeath(1.02f));
+    }
+
+    [Test]
+    public void CountsAsDeath_FalseAfterClear()
+    {
+        var run = new StageRun(TARGET);
+        run.Advance(TARGET);
+
+        Assert.IsFalse(run.CountsAsDeath(1f));
+    }
+
+    [Test]
+    public void CountsAsDeath_RestartForgetsGameOverStep()
+    {
+        var run = new StageRun(TARGET);
+        run.ReportCollision(1f);
+        run.Restart();
+        run.Advance(TARGET);
+
+        Assert.IsFalse(run.CountsAsDeath(1f));
     }
 }
