@@ -15,6 +15,11 @@ public class UI_LobbyCanvas : UIBase
     [FormerlySerializedAs("playerSlot_client")]
     [SerializeField] private UI_PlayerSlot playerSlotClient;
 
+    [Tooltip("방 만들기 화면에서 Steam 준비 대기 상태를 표시한다 (S-403).")]
+    [SerializeField] private TMP_Text statusText;
+    [Tooltip("로비 실패 원인을 알리는 오류 팝업 프리팹 (S-403).")]
+    [SerializeField] private UI_Popup errorPopup;
+
     private void Start()
     {
         createRoomPanel.SetActive(true);
@@ -34,12 +39,24 @@ public class UI_LobbyCanvas : UIBase
 
         steamLobby.OnLobbyClosed -= ReturnToCreateRoomPanel;
         steamLobby.OnLobbyClosed += ReturnToCreateRoomPanel;
+
+        steamLobby.OnLobbyFailed -= ShowLobbyError;
+        steamLobby.OnLobbyFailed += ShowLobbyError;
+
+        steamLobby.OnSteamWaitStarted -= ShowSteamWaitStatus;
+        steamLobby.OnSteamWaitStarted += ShowSteamWaitStatus;
+
+        steamLobby.OnSteamWaitEnded -= ClearStatus;
+        steamLobby.OnSteamWaitEnded += ClearStatus;
     }
 
     private void OnDisable()
     {
         steamLobby.OnLobbyReady -= ActiveWaitingRoomPanel;
         steamLobby.OnLobbyClosed -= ReturnToCreateRoomPanel;
+        steamLobby.OnLobbyFailed -= ShowLobbyError;
+        steamLobby.OnSteamWaitStarted -= ShowSteamWaitStatus;
+        steamLobby.OnSteamWaitEnded -= ClearStatus;
 
         LobbyPlayer.OnLobbyPlayerSpawned -= OnLobbyPlayerSpawned;
         LobbyPlayer.OnLobbyPlayerDespawned -= OnLobbyPlayerDespawned;
@@ -65,6 +82,39 @@ public class UI_LobbyCanvas : UIBase
     {
         createRoomPanel.SetActive(true);
         waitingRoomPanel.SetActive(false);
+    }
+
+    private void ShowSteamWaitStatus(SteamStartupDecision reason)
+    {
+        statusText.text = LobbyMessages.ForSteamWait(reason);
+    }
+
+    private void ClearStatus()
+    {
+        statusText.text = string.Empty;
+    }
+
+    /// <summary>
+    /// 실패 원인을 적은 오류 팝업을 띄우고, 확인을 누르면 방 만들기 화면으로 돌아간다 (S-403).
+    /// </summary>
+    private void ShowLobbyError(LobbyFailure failure)
+    {
+        string message = LobbyMessages.ForFailure(failure);
+        var popup = UIManager.Instance != null ? UIManager.Instance.OpenPopup(errorPopup) : null;
+        if (popup == null)
+        {
+            Debug.LogError($"오류 팝업을 열지 못했습니다: {message}");
+            return;
+        }
+
+        popup.GetComponent<UI_Popup_Error>().Init(message, OnErrorConfirmed);
+    }
+
+    private void OnErrorConfirmed()
+    {
+        // 팝업을 띄운 채 오버레이로 다른 초대를 수락해 이미 대기방에 들어갔으면 그대로 둔다.
+        if (!steamLobby.IsInLobby)
+            ReturnToCreateRoomPanel();
     }
 
     public void OnReadyClicked()

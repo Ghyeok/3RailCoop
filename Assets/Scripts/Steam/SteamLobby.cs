@@ -43,9 +43,26 @@ public class SteamLobby : MonoBehaviour
     private LobbyJoinAttempt activeJoinAttempt;
     private readonly List<LobbyJoinAttempt> JOIN_ATTEMPTS = new List<LobbyJoinAttempt>();
     private NetworkManager registeredNetworkManager;
+    private readonly SteamStartupWait steamWait = new SteamStartupWait();
 
     public event Action OnLobbyReady;
     public event Action OnLobbyClosed;
+
+    /// <summary>
+    /// Steam 로비에 들어가 있으면 true다 (호스트는 생성 뒤, 게스트는 입장 뒤).
+    /// </summary>
+    public bool IsInLobby => currentLobbyId.IsValid();
+
+    /// <summary>
+    /// 로비 생성·참가 과정의 실패. UI가 원인을 적은 오류 팝업을 띄운다 (S-403).
+    /// </summary>
+    public event Action<LobbyFailure> OnLobbyFailed;
+
+    /// <summary>
+    /// Create Room 뒤 Steam 준비를 기다리기 시작할 때와 끝날 때 (S-403).
+    /// </summary>
+    public event Action<SteamStartupDecision> OnSteamWaitStarted;
+    public event Action OnSteamWaitEnded;
 
     /// <summary>
     /// 로비 참가 요청을 받을 콜백 변수
@@ -64,7 +81,37 @@ public class SteamLobby : MonoBehaviour
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     private void Start()
     {
-        if (!SteamBootstrap.IsSteamInitialized) return;
+        if (SteamBootstrap.IsSteamInitialized)
+            RegisterCallbacks();
+        else
+            SteamBootstrap.SteamInitialized += RegisterCallbacks; // Steam을 나중에 켜면 그때 등록한다 (S-403).
+    }
+
+    private void Update()
+    {
+        if (!steamWait.IsWaiting) return;
+
+        bool isInitialized = SteamBootstrap.IsSteamInitialized;
+        bool isLoggedOn = isInitialized && SteamUser.BLoggedOn();
+        var result = steamWait.Evaluate(Time.realtimeSinceStartupAsDouble, isInitialized, isLoggedOn);
+        if (result == SteamWaitResult.Waiting) return;
+
+        OnSteamWaitEnded?.Invoke();
+
+        if (result == SteamWaitResult.Ready)
+        {
+            Debug.Log("Steam이 준비되어 방 만들기를 이어갑니다.");
+            StartLobbyCreation();
+            return;
+        }
+
+        Debug.LogWarning($"Steam 준비 대기 시간이 초과되었습니다: {steamWait.Reason}");
+        OnLobbyFailed?.Invoke(steamWait.TimeoutFailure);
+    }
+
+    private void RegisterCallbacks()
+    {
+        SteamBootstrap.SteamInitialized -= RegisterCallbacks;
 
         // Steam 콜백 등록
         gameLobbyJoinRequested = Callback<GameLobbyJoinRequested_t>.Create(OnLobbyJoinRequested);
@@ -78,6 +125,7 @@ public class SteamLobby : MonoBehaviour
 
     private void OnDestroy()
     {
+        SteamBootstrap.SteamInitialized -= RegisterCallbacks;
         gameLobbyJoinRequested?.Dispose();
         steamServersDisconnected?.Dispose();
         steamServersConnected?.Dispose();
@@ -104,30 +152,67 @@ public class SteamLobby : MonoBehaviour
     /// </summary>
     public void CreateLobby()
     {
-        if (!SteamBootstrap.IsSteamInitialized)
+        if (steamWait.IsWaiting)
         {
-            Debug.LogWarning("Steam이 초기화되지 않았습니다.");
+            Debug.LogWarning("Steam 준비를 기다리는 중입니다.");
             return;
         }
 
-        if (!SteamUser.BLoggedOn())
+        // Steam이 준비되지 않았으면 실행·로그인을 기다린 뒤 방 만들기를 이어간다 (S-403, D-010, D-023).
+        // 재시도 간격 사이에 Steam이 준비됐을 수 있어 판단 전에 한 번 더 초기화를 시도한다.
+        SteamBootstrap.TryInitializeNow();
+        bool isInitialized = SteamBootstrap.IsSteamInitialized;
+        bool isLoggedOn = isInitialized && SteamUser.BLoggedOn();
+        var decision = SteamStartupWait.Decide(isInitialized, isLoggedOn, SteamClientApp.IsInstalled());
+        switch (decision)
         {
-            Debug.LogWarning("Steam 서버에 연결되지 않아 로비를 생성할 수 없습니다.");
-            return;
+            case SteamStartupDecision.CreateRoom:
+                StartLobbyCreation();
+                return;
+            case SteamStartupDecision.NotInstalled:
+                Debug.LogError("Steam이 설치되어 있지 않습니다.");
+                OnLobbyFailed?.Invoke(LobbyFailure.SteamNotInstalled);
+                return;
+            case SteamStartupDecision.LaunchSteam:
+                Debug.Log("Steam을 실행하고 준비를 기다립니다.");
+                SteamClientApp.Launch();
+                break;
+            case SteamStartupDecision.WaitForSignIn:
+                Debug.LogWarning("Steam 서버 로그인을 기다립니다.");
+                break;
         }
 
+        steamWait.Begin(decision, Time.realtimeSinceStartupAsDouble);
+        OnSteamWaitStarted?.Invoke(decision);
+    }
+
+    /// <summary>
+    /// Steam이 초기화되고 로그인된 상태에서 로비 생성을 요청한다.
+    /// </summary>
+    private void StartLobbyCreation()
+    {
         var manager = NetworkManager.Singleton;
         if (manager == null)
         {
             Debug.LogError("NetworkManager를 찾을 수 없습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyCreateFailed);
             return;
         }
 
         RegisterNetworkCallbacks(manager);
 
-        if (isCreatingLobby || isJoiningLobby || currentLobbyId.IsValid() || manager.IsListening || manager.ShutdownInProgress)
+        // 생성 중 다시 누른 것은 조용히 무시한다.
+        if (isCreatingLobby)
         {
-            Debug.LogWarning("이미 로비를 생성 중이거나 네트워크가 실행 중입니다.");
+            Debug.LogWarning("이미 로비를 생성 중입니다.");
+            return;
+        }
+
+        // 그 밖에 로비·네트워크가 아직 사용 중이면 방을 만들 수 없음을 알린다.
+        if (isJoiningLobby || currentLobbyId.IsValid() || manager.IsListening || manager.ShutdownInProgress)
+        {
+            Debug.LogWarning("로비에 참가 중이거나 네트워크가 실행·종료 중이라 로비를 생성할 수 없습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyCreateFailed);
             return;
         }
 
@@ -137,6 +222,7 @@ public class SteamLobby : MonoBehaviour
         {
             isCreatingLobby = false;
             Debug.LogError("Steam 로비 생성 요청에 실패했습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyCreateFailed);
             return;
         }
 
@@ -272,6 +358,7 @@ public class SteamLobby : MonoBehaviour
         if (ioFailure)
         {
             Debug.LogError("Steam 로비 생성 응답을 받는 중 통신 오류가 발생했습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyCreateFailed);
             return;
         }
 
@@ -289,6 +376,7 @@ public class SteamLobby : MonoBehaviour
         if(callback.m_eResult != EResult.k_EResultOK)
         {
             Debug.LogError($"Steam 로비 생성 실패: {callback.m_eResult}");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyCreateFailed);
             return;
         }
 
@@ -296,6 +384,7 @@ public class SteamLobby : MonoBehaviour
         if (!createdLobbyId.IsValid())
         {
             Debug.LogError("생성된 Steam 로비 ID가 유효하지 않습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyCreateFailed);
             return;
         }
 
@@ -304,6 +393,7 @@ public class SteamLobby : MonoBehaviour
             if (SteamBootstrap.IsSteamInitialized)
                 SteamMatchmaking.LeaveLobby(createdLobbyId);
             Debug.LogError("Steam 서버 연결이 끊겨 생성된 로비를 사용할 수 없습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.SteamOffline);
             return;
         }
         var manager = NetworkManager.Singleton;
@@ -311,6 +401,7 @@ public class SteamLobby : MonoBehaviour
         {
             SteamMatchmaking.LeaveLobby(createdLobbyId);
             Debug.LogError("네트워크를 시작할 수 없어 생성된 Steam 로비를 떠납니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyCreateFailed);
             return;
         }
         RegisterNetworkCallbacks(manager);
@@ -324,6 +415,7 @@ public class SteamLobby : MonoBehaviour
         {
             LeaveLobby(createdLobbyId);
             Debug.LogError("호스트의 Steam ID를 로비 데이터에 저장하지 못했습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyCreateFailed);
             return;
         }
 
@@ -332,6 +424,7 @@ public class SteamLobby : MonoBehaviour
         {
             SteamMatchmaking.LeaveLobby(createdLobbyId);
             Debug.LogError("호스트 시작에 실패해 생성된 Steam 로비를 떠납니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyCreateFailed);
             return;
         }
 
@@ -359,6 +452,7 @@ public class SteamLobby : MonoBehaviour
         if (callback.m_EChatRoomEnterResponse != (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
         {
             Debug.LogError("입장 실패!");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyJoinFailed);
             return;
         }
 
@@ -370,6 +464,7 @@ public class SteamLobby : MonoBehaviour
         {
             Debug.LogWarning("로비 참가 중 소유자가 변경되어 참가를 취소합니다.");
             LeaveLobby(lobbyId);
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyJoinFailed);
             return;
         }
 
@@ -379,6 +474,7 @@ public class SteamLobby : MonoBehaviour
         {
             Debug.LogError("호스트 Steam ID가 올바르지 않습니다!");
             LeaveLobby(lobbyId);
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyJoinFailed);
             return;
         }
 
@@ -388,6 +484,7 @@ public class SteamLobby : MonoBehaviour
         {
             Debug.LogError("NetworkManager를 찾을 수 없습니다.");
             LeaveLobby(lobbyId);
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyJoinFailed);
             return;
         }
         RegisterNetworkCallbacks(manager);
@@ -397,6 +494,7 @@ public class SteamLobby : MonoBehaviour
         {
             Debug.LogError("Transport가 Null 입니다!");
             LeaveLobby(lobbyId);
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyJoinFailed);
             return;
         }
 
@@ -410,7 +508,9 @@ public class SteamLobby : MonoBehaviour
         var isSuccess = manager.StartClient();
         if (!isSuccess)
         {
+            Debug.LogError("NGO 클라이언트를 시작하지 못했습니다.");
             LeaveLobby(lobbyId);
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyJoinFailed);
             return;
         }
 
@@ -430,26 +530,29 @@ public class SteamLobby : MonoBehaviour
     /// <param name="callback"></param>
     private void OnLobbyJoinRequested(GameLobbyJoinRequested_t callback)
     {
-        if (!SteamBootstrap.IsSteamInitialized || !SteamUser.BLoggedOn())
-        {
-            Debug.LogWarning("Steam 서버에 연결되지 않아 로비에 참가할 수 없습니다.");
-            return;
-        }
-
         var manager = NetworkManager.Singleton;
 
         if (manager == null)
         {
             Debug.LogError("NetworkManager를 찾을 수 없습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyJoinFailed);
             return;
         }
 
         RegisterNetworkCallbacks(manager);
 
-        // 로비 생성 중, NGO가 실행 혹은 종료 중일 때 새 참가 요청을 무시
-        if (isCreatingLobby || isJoiningLobby || currentLobbyId.IsValid() || manager.IsListening || manager.ShutdownInProgress)
+        // Steam 준비 대기·로비 생성 중, NGO가 실행 혹은 종료 중일 때 새 참가 요청을 무시
+        if (steamWait.IsWaiting || isCreatingLobby || isJoiningLobby || currentLobbyId.IsValid() || manager.IsListening || manager.ShutdownInProgress)
         {
             Debug.LogError("이미 로비를 사용 중이거나 네트워크가 종료 중입니다.");
+            return;
+        }
+
+        // 사용 중 검사 뒤에 확인해, 대기방에 있는 동안에는 오류 팝업을 띄우지 않는다.
+        if (!SteamBootstrap.IsSteamInitialized || !SteamUser.BLoggedOn())
+        {
+            Debug.LogWarning("Steam 서버에 연결되지 않아 로비에 참가할 수 없습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.SteamOffline);
             return;
         }
 
@@ -462,6 +565,7 @@ public class SteamLobby : MonoBehaviour
             isJoiningLobby = false;
             requestedLobbyId = CSteamID.Nil;
             Debug.LogError("Steam 로비 참가 요청을 시작하지 못했습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyJoinFailed);
             return;
         }
 
@@ -507,6 +611,7 @@ public class SteamLobby : MonoBehaviour
                     SteamMatchmaking.LeaveLobby(resultLobbyId);
             }
             Debug.LogError("Steam 로비 참가 응답을 확인하지 못했습니다.");
+            OnLobbyFailed?.Invoke(LobbyFailure.LobbyJoinFailed);
             return;
         }
 
@@ -575,6 +680,9 @@ public class SteamLobby : MonoBehaviour
 
     private void OnClientStopped(bool wasHost)
     {
+        // 연결 대기 중에 멈췄으면 호스트에 연결하지 못한 것이다. Steam 전송이 NGO 대기 시간보다 먼저
+        // 연결 시도를 끊는 경우도 NGO 연결 시간 초과로 알린다 (S-403).
+        bool wasConnecting = ngoConnectionTimeout != null;
         CancelNgoConnectionTimeout();
 
         if (!currentLobbyId.IsValid())
@@ -582,6 +690,9 @@ public class SteamLobby : MonoBehaviour
 
         Debug.LogWarning(wasHost ? "호스트의 NGO 네트워크가 종료되었습니다." : "게스트의 NGO 클라이언트가 종료되었습니다.");
         LeaveLobby();
+
+        if (wasConnecting)
+            OnLobbyFailed?.Invoke(LobbyFailure.HostConnectionTimeout);
     }
 
     private void OnSteamServersDisconnected(SteamServersDisconnected_t callback)
@@ -595,6 +706,7 @@ public class SteamLobby : MonoBehaviour
             if (attempt.timeout != null) StopCoroutine(attempt.timeout);
             activeCreationAttempt = null;
             isCreatingLobby = false;
+            OnLobbyFailed?.Invoke(LobbyFailure.SteamOffline);
         }
 
         if (activeJoinAttempt != null)
@@ -607,6 +719,7 @@ public class SteamLobby : MonoBehaviour
             requestedLobbyId = CSteamID.Nil;
             if (SteamBootstrap.IsSteamInitialized && attempt.lobbyId.IsValid())
                 SteamMatchmaking.LeaveLobby(attempt.lobbyId);
+            OnLobbyFailed?.Invoke(LobbyFailure.SteamOffline);
         }
     }
 
@@ -650,6 +763,7 @@ public class SteamLobby : MonoBehaviour
         activeCreationAttempt = null;
         isCreatingLobby = false;
         Debug.LogWarning("Steam 로비 생성 응답 시간이 초과되었습니다.");
+        OnLobbyFailed?.Invoke(LobbyFailure.LobbyCreateTimeout);
     }
 
     /// <summary>
@@ -705,6 +819,7 @@ public class SteamLobby : MonoBehaviour
         if (SteamBootstrap.IsSteamInitialized && attempt.lobbyId.IsValid())
             SteamMatchmaking.LeaveLobby(attempt.lobbyId);
         Debug.LogWarning("Steam 로비 참가 응답 시간이 초과되었습니다.");
+        OnLobbyFailed?.Invoke(LobbyFailure.LobbyJoinTimeout);
     }
 
     private void AddClientId(ulong clientId)
@@ -727,6 +842,7 @@ public class SteamLobby : MonoBehaviour
 
         Debug.LogWarning("NGO 연결 대기 시간이 초과되었습니다.");
         LeaveLobby();
+        OnLobbyFailed?.Invoke(LobbyFailure.HostConnectionTimeout);
     }
 
     private void CancelNgoConnectionTimeout()

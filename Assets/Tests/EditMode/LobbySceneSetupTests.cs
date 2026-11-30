@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Netcode.Transports;
 using NUnit.Framework;
+using TMPro;
 using Unity.Netcode;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -71,5 +73,36 @@ public class LobbySceneSetupTests
         Assert.IsNotNull(prefab);
         Assert.IsNotNull(prefab.GetComponent<NetworkObject>());
         Assert.IsNotNull(prefab.GetComponent<LobbyPlayer>());
+    }
+
+    [Test]
+    public void SteamBootstrap_UpdatesBeforeSteamLobby()
+    {
+        // S-403: Steam 준비 대기 판정이 같은 프레임의 초기화 시도 결과를 보도록 SteamBootstrap이 먼저 Update한다.
+        int Order<T>() => (typeof(T).GetCustomAttributes(typeof(DefaultExecutionOrder), false)
+            .SingleOrDefault() as DefaultExecutionOrder)?.order ?? 0;
+
+        Assert.Less(Order<SteamBootstrap>(), Order<SteamLobby>());
+    }
+
+    [Test]
+    public void LobbyCanvas_HasStatusTextAndErrorPopup()
+    {
+        // S-403: Steam 대기 상태는 방 만들기 화면에 표시하고, 오류 팝업은 문구와 확인 버튼을 가진다.
+        var canvas = new SerializedObject(FindInScene<UI_LobbyCanvas>().Single());
+
+        var statusText = canvas.FindProperty("statusText").objectReferenceValue as TMP_Text;
+        Assert.IsNotNull(statusText, "statusText");
+        Assert.AreEqual("CreateRoomPanel", statusText.transform.parent.name);
+        Assert.AreEqual(string.Empty, statusText.text, "평소에는 상태를 비워 둔다");
+
+        var popup = canvas.FindProperty("errorPopup").objectReferenceValue as UI_Popup;
+        Assert.IsNotNull(popup, "errorPopup");
+        var error = popup.GetComponent<UI_Popup_Error>();
+        Assert.IsNotNull(error, "UI_Popup_Error");
+
+        var errorFields = new SerializedObject(error);
+        Assert.IsNotNull(errorFields.FindProperty("messageText").objectReferenceValue, "messageText");
+        Assert.IsNotNull(errorFields.FindProperty("confirmButton").objectReferenceValue, "confirmButton");
     }
 }
