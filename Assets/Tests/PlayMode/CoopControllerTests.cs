@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 
 /// <summary>
-/// CoopController 씬 통합: 전진 속도 통합과 시작 레일 검증 (S-203).
+/// CoopController 씬 통합: 전진 속도 통합과 시작 레일 검증 (S-203), 합체 확인 시간 (S-201).
 /// </summary>
 public class CoopControllerTests
 {
@@ -59,6 +59,57 @@ public class CoopControllerTests
     }
 
     [UnityTest]
+    public IEnumerator SwapWithinConfirmTime_DoesNotMerge()
+    {
+        // Player1은 1번(x=-4), Player2는 2번(x=0). 프레임 시간이 길어도 확인 시간 안에 들도록 확인 시간을 넉넉히 둔다.
+        const float confirmSeconds = 1f;
+        CoopController controller = CreateController(-4f, 0f, out Transform player1, out Transform player2);
+        SetField(controller, "mergeConfirmSeconds", confirmSeconds);
+        controller.gameObject.SetActive(true);
+        yield return null;
+
+        CoopLanes lanes = GetLanes(controller);
+        StepNow(controller, new CoopInput(0, 1, false));
+        yield return null;
+        Assert.AreEqual(0f, player1.position.x, 0.0001f, "확인 중에도 들어간 레일에 보인다");
+        Assert.AreEqual(0f, player2.position.x, 0.0001f);
+        Assert.IsFalse(lanes.IsMerged);
+
+        StepNow(controller, new CoopInput(1, -1, false));
+        yield return new WaitForSeconds(confirmSeconds * 1.5f);
+
+        Assert.IsFalse(lanes.IsMerged, "확인 시간 안에 상대가 떠나 합체하지 않는다");
+        Assert.AreEqual(0f, player1.position.x, 0.0001f);
+        Assert.AreEqual(-4f, player2.position.x, 0.0001f);
+    }
+
+    [UnityTest]
+    public IEnumerator Merge_ConfirmedAfterConfirmTime()
+    {
+        const float confirmSeconds = 0.3f;
+        CoopController controller = CreateController(-4f, 0f, out _, out _);
+        SetField(controller, "mergeConfirmSeconds", confirmSeconds);
+        controller.gameObject.SetActive(true);
+        yield return null;
+
+        CoopLanes lanes = GetLanes(controller);
+        float mergeTime = Time.time + confirmSeconds;
+        StepNow(controller, new CoopInput(0, 1, false));
+
+        // 코루틴은 Update 뒤에 재개되므로, 매 프레임 컨트롤러가 그 프레임 시각으로 판정한 결과를 본다.
+        // 확정 시각 바로 근처 프레임은 float 계산 정밀도에 따라 갈릴 수 있어 검사하지 않는다.
+        const float boundaryTolerance = 0.001f;
+        while (Time.time < mergeTime + boundaryTolerance)
+        {
+            if (Time.time < mergeTime - boundaryTolerance)
+                Assert.IsFalse(lanes.IsMerged, $"확인 시간 전에는 합체하지 않는다 (남은 시간 {mergeTime - Time.time:0.000}초)");
+            yield return null;
+        }
+
+        Assert.IsTrue(lanes.IsMerged, "확인 시간이 지난 프레임에 합체를 확정한다");
+    }
+
+    [UnityTest]
     public IEnumerator SameStartLane_LogsErrorAndDisables()
     {
         return AssertStartLaneRejected(-4f, -4.5f);
@@ -104,5 +155,22 @@ public class CoopControllerTests
     private static void SetField(CoopController target, string name, object value)
     {
         typeof(CoopController).GetField(name, FIELD_FLAGS).SetValue(target, value);
+    }
+
+    private static CoopLanes GetLanes(CoopController controller)
+    {
+        return (CoopLanes)typeof(CoopController).GetField("lanes", FIELD_FLAGS).GetValue(controller);
+    }
+
+    /// <summary>
+    /// 키 입력 대신 이번 프레임 시각에 누른 입력을 판정 코드에 넣는다. 쿨타임·확인 시간은 컨트롤러 값을 쓴다.
+    /// 컨트롤러 Update가 같은 시각으로 이미 판정했으므로 같은 시각의 두 번째 호출이 된다. 테스트 중에는 키를 누르지 않아
+    /// 첫 호출의 입력이 아무 일도 하지 않으므로, 이 입력을 같은 시각에 한 번에 넣은 것과 결과가 같다.
+    /// </summary>
+    private static void StepNow(CoopController controller, params CoopInput[] inputs)
+    {
+        float cooldown = (float)typeof(CoopController).GetField("moveCooldownSeconds", FIELD_FLAGS).GetValue(controller);
+        float confirm = (float)typeof(CoopController).GetField("mergeConfirmSeconds", FIELD_FLAGS).GetValue(controller);
+        GetLanes(controller).Step(Time.time, inputs, cooldown, confirm);
     }
 }
