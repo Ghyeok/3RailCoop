@@ -336,7 +336,7 @@
   - 상태: 완료
   - 결과: PR #25 (2026-11-29). 순수 C# `KillDeathRecord`(사망·암살 누적, D-015·D-016 암살 판정)와 `StageProgress`(줄지 않는 진행 바, 무작위 모드 예상 클리어 거리). `CoopLanes.Step`이 `CoopStepResult`를 반환하고 `CoopController.Stepped`로 알림. 게임 오버 물리 단계의 사망 판정은 `StageRun.CountsAsDeath(time)`. 분리·사망 시각은 모두 `Time.time`. 상단 P1·P2 기록과 진행 바, `InGameScene` 패턴 순서 Random(사용자 요청). EditMode 168/168, PlayMode 36/36. 코드 리뷰(high) nit 4 모두 수정, pre_existing 1(무작위 모드 클리어가 뒤따르는 빈 사이클 뒤)은 사용자가 의도한 여유 시간으로 확인해 항목 추가 안 함. [수동] ①~⑦ 사용자 확인 통과(2026-11-29).
 
-- [ ] S-603 플레이어 위 1P·2P 표시와 합체 Material (로컬)
+- [x] S-603 플레이어 위 1P·2P 표시와 합체 Material (로컬)
   - 기획 근거: §4 합체, §4 분리, §6 인게임 UI, §9 분리 방향의 이해와 재미, D-018, D-021
   - 완료 기준:
     - 각 플레이어 머리 위에 `1P`·`2P` 텍스트가 따라다니고 쿼터뷰 카메라를 향해 읽힌다. 글자 색은 플레이어 색(P1 빨강, P2 파랑)이다.
@@ -355,8 +355,8 @@
       5. Inspector `PlayerVisuals`에서 Label Height·Label Spread·Label Font Size를 바꾸면 바로 반영된다.
   - 메모: S-201 수동 확인 중 사용자 요청 (2026-11-30).
   - 선행: S-201
-  - 상태: 보고됨
-  - 결과: (2026-11-30 보고) 순수 C# `CoopLanes.TryGetSplitLanes`가 같은 레일일 때 분리 시 갈 레일을 실제 분리와 같은 `GetSplitDestinations`로 계산한다. `CoopController.IsMerged`·`TryGetSplitLanes` 공개. 새 `CoopPlayerVisuals`(씬 `PlayerVisuals`)가 LateUpdate에서 라벨 위치(높이 1.6·벌림 0.5·글자 6, Inspector)와 카메라 방향, 합체 확정 뒤 Material을 정한다. 합체 Material은 URP Lit에 4×1 텍스처(캡슐 UV u=0.5가 -X)를 쓴 `Assets/Materials/MergedPlayer1Left`·`MergedPlayer2Left`. 라벨은 TextMeshPro(Maplestory Bold SDF), 색은 플레이어 색. EditMode 223/223, PlayMode 48/48. Game 뷰 캡처로 확인 중 라벨 벌림과 합체 반반 색 확인. 리뷰(high) nit 2건(합체 Material 미설정 오류 로그·나중에 생긴 Main Camera 찾기) 반영, 같은 레일인데 분리 기록이 없는 상태는 생길 수 없어 보고만, 작업 트리의 기존 씬 `patternOrder`·폰트 변경은 커밋 제외. 가정: 글자 Maplestory Bold SDF·높이 1.6·벌림 0.5·크기 6, 라벨은 카메라 회전과 같게, 게임 오버·클리어 화면에서도 라벨·반반 색 유지. [수동] 5단계 통과(2026-11-30).
+  - 상태: 완료
+  - 결과: (2026-11-30 보고) 순수 C# `CoopLanes.TryGetSplitLanes`가 같은 레일일 때 분리 시 갈 레일을 실제 분리와 같은 `GetSplitDestinations`로 계산한다. `CoopController.IsMerged`·`TryGetSplitLanes` 공개. 새 `CoopPlayerVisuals`(씬 `PlayerVisuals`)가 LateUpdate에서 라벨 위치(높이 1.6·벌림 0.5·글자 6, Inspector)와 카메라 방향, 합체 확정 뒤 Material을 정한다. 합체 Material은 URP Lit에 4×1 텍스처(캡슐 UV u=0.5가 -X)를 쓴 `Assets/Materials/MergedPlayer1Left`·`MergedPlayer2Left`. 라벨은 TextMeshPro(Maplestory Bold SDF), 색은 플레이어 색. EditMode 223/223, PlayMode 48/48. Game 뷰 캡처로 확인 중 라벨 벌림과 합체 반반 색 확인. 리뷰(high) nit 2건(합체 Material 미설정 오류 로그·나중에 생긴 Main Camera 찾기) 반영, 같은 레일인데 분리 기록이 없는 상태는 생길 수 없어 보고만, 작업 트리의 기존 씬 `patternOrder`·폰트 변경은 커밋 제외. 가정: 글자 Maplestory Bold SDF·높이 1.6·벌림 0.5·크기 6, 라벨은 카메라 회전과 같게, 게임 오버·클리어 화면에서도 라벨·반반 색 유지. [수동] 5단계 통과(2026-11-30). 2026-11-30 사용자 승인. PR #31로 squash 병합.
 
 ## M7. 대기방과 스테이지 진행
 
