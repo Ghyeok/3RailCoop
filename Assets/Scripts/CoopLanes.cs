@@ -94,6 +94,23 @@ public class CoopLanes
         return result;
     }
 
+    /// <summary>
+    /// 두 플레이어가 같은 레일에 있으면(합체 확인 중·합체 중) 지금 분리할 때 각자 갈 레일을 주고 true를 반환한다 (D-021 표시).
+    /// 실제 분리와 같은 규칙으로 계산한다. 다른 레일에 있으면 현재 레일을 주고 false를 반환한다.
+    /// </summary>
+    public bool TryGetSplitLanes(out int player1Lane, out int player2Lane)
+    {
+        if (player1.CurrentLane != player2.CurrentLane)
+        {
+            player1Lane = player1.CurrentLane;
+            player2Lane = player2.CurrentLane;
+            return false;
+        }
+
+        GetSplitDestinations(out player1Lane, out player2Lane);
+        return true;
+    }
+
     private void ConfirmMergeIfDue(float time)
     {
         if (mergeConfirmTime is float confirmTime && time >= confirmTime)
@@ -148,9 +165,20 @@ public class CoopLanes
 
     private void Split(float time, float cooldownSeconds)
     {
+        GetSplitDestinations(out int destination1, out int destination2);
+        player1.MoveTo(destination1, time, cooldownSeconds);
+        player2.MoveTo(destination2, time, cooldownSeconds);
+
+        // 이전 합체의 기록이 다음 분리에 영향을 주지 않도록 삭제한다.
+        player1EntryLane = null;
+        player2EntryLane = null;
+        IsMerged = false;
+    }
+
+    /// <summary>같은 레일에 있는 두 플레이어가 분리할 때 갈 레일. 분리와 분리 방향 표시가 함께 쓴다.</summary>
+    private void GetSplitDestinations(out int destination1, out int destination2)
+    {
         int mergedLane = player1.CurrentLane;
-        int destination1;
-        int destination2;
 
         if (mergedLane == CENTER_LANE)
         {
@@ -164,14 +192,6 @@ public class CoopLanes
             destination1 = player1EntryLane ?? mergedLane;
             destination2 = player2EntryLane ?? mergedLane;
         }
-
-        player1.MoveTo(destination1, time, cooldownSeconds);
-        player2.MoveTo(destination2, time, cooldownSeconds);
-
-        // 이전 합체의 기록이 다음 분리에 영향을 주지 않도록 삭제한다.
-        player1EntryLane = null;
-        player2EntryLane = null;
-        IsMerged = false;
     }
 
     private static int Opposite(int edgeLane)
