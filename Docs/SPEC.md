@@ -302,7 +302,7 @@
   - 메모: 개발 빌드(앱 ID 480, `steam_appid.txt`)에서는 `SteamAPI.RestartAppIfNecessary`가 동작하지 않아 `steam://` 실행을 쓴다. 출시용 처리는 별도 항목. 팝업 세부 모양은 O-08 결정 전까지 최소 형태로 둔다. Steam이 초기화됐지만 로그인되지 않았으면 5초 기다린 뒤 오프라인으로 알린다(D-023). `Timeout` 빌드의 임시 인자 코드는 수동 검증을 시작할 때 최신 코드에 넣어 빌드하고 되돌린다.
   - 선행: S-401
   - 상태: 수동 대기
-  - 결과: (2026-11-30 자동 부분 병합) 순수 C# `SteamStartupWait`(Create Room 결정, Steam 실행 대기 30초·로그인 대기 5초)·`SteamInitRetry`(1초 간격)·`LobbyMessages`(실패 8종 영문 문구), `SteamClientApp`(`steam://` 프로토콜 등록으로 설치 확인, `steam://open/main` 실행), `SteamBootstrap` 주기 재시도·`SteamInitialized` 이벤트·`DefaultExecutionOrder(-100)`, `SteamLobby` 대기 흐름·`OnLobbyFailed`, 새 `ErrorPopup` 프리팹(`UI_Popup_Error`), 방 만들기 화면 `StatusText`(비움, 700×60). EditMode 291/291, PlayMode 50/50. 코드 리뷰(high) 1차 important 3·nit 5, 재리뷰 important 2·nit 4 중 important 전부와 범위 안 nit 반영, 아래쪽 팝업 클릭(UI로 발생 불가)·초기화 실패 종류별 팝업(기준 밖)은 미수정. 기존 문제(Steam 종료 후 미복구)는 S-404 `후보`로 추가. 사용자가 [수동] 검증을 미룸. 자동 부분은 PR #—로 squash 병합.
+  - 결과: (2026-11-30 자동 부분 병합) 순수 C# `SteamStartupWait`(Create Room 결정, Steam 실행 대기 30초·로그인 대기 5초)·`SteamInitRetry`(1초 간격)·`LobbyMessages`(실패 8종 영문 문구), `SteamClientApp`(`steam://` 프로토콜 등록으로 설치 확인, `steam://open/main` 실행), `SteamBootstrap` 주기 재시도·`SteamInitialized` 이벤트·`DefaultExecutionOrder(-100)`, `SteamLobby` 대기 흐름·`OnLobbyFailed`, 새 `ErrorPopup` 프리팹(`UI_Popup_Error`), 방 만들기 화면 `StatusText`(비움, 700×60). EditMode 291/291, PlayMode 50/50. 코드 리뷰(high) 1차 important 3·nit 5, 재리뷰 important 2·nit 4 중 important 전부와 범위 안 nit 반영, 아래쪽 팝업 클릭(UI로 발생 불가)·초기화 실패 종류별 팝업(기준 밖)은 미수정. 기존 문제(Steam 종료 후 미복구)는 S-404 `후보`로 추가. 사용자가 [수동] 검증을 미룸. 자동 부분은 PR #34로 squash 병합.
 
 - [ ] S-404 Steam 종료·재시작 뒤 복구
   - 기획 근거: §6 대기방과 스테이지 시작, D-010
