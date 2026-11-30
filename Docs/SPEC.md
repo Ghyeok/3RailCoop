@@ -283,10 +283,34 @@
     4. 다음 실패는 원인을 적은 영문 오류 팝업(확인 버튼 하나)으로 보여주고, 확인을 누르면 방 만들기 화면으로 돌아간다: Steam 미설치, 30초 안에 Steam이 준비·로그인되지 않음, Steam 오프라인, 로비 생성 실패·시간 초과, 참가 실패·시간 초과, NGO 연결 시간 초과.
   - 테스트:
     - EditMode: Steam 초기화 재시도·대기 시간 판정과 실패 종류별 팝업 문구 선택을 순수 C#으로 분리해 테스트한다.
-    - [수동] Steam을 끈 채 실행 → Create Room → Steam 자동 실행 → 방 생성. 로그인하지 않고 30초 대기 → 오류 팝업. 나중에 Steam을 켠 게스트의 초대 참가. 시간 초과 실행 인자 빌드(S-401과 같은 방식)로 시간 초과 팝업 확인.
-  - 메모: 개발 빌드(앱 ID 480, `steam_appid.txt`)에서는 `SteamAPI.RestartAppIfNecessary`가 동작하지 않아 `steam://` 실행을 쓴다. 출시용 처리는 별도 항목. 팝업 세부 모양은 O-08 결정 전까지 최소 형태로 둔다.
+      - `SteamStartupWaitTests`(Create Room 결정, Steam 실행 대기 30초·로그인 대기 5초 판정, D-023), `SteamInitRetryTests`(1초 간격 재시도), `LobbyMessagesTests`(실패 종류별 문구·대기 상태 문구), `LobbySceneSetupTests.LobbyCanvas_HasStatusTextAndErrorPopup`(상태 줄·오류 팝업 연결).
+    - [수동] 준비: S-401과 같은 PC A(호스트)·PC B(게스트), Steam 친구 두 계정. 빌드는 `Build/S-403/Normal`(정상)과 `Build/S-403/Timeout`(임시 실행 인자 포함). 로그는 `Player.log`. 팝업은 확인(OK)을 누르면 닫히고 방 만들기 화면이 보인다.
+    - [수동] Steam 자동 실행·오프라인 (Normal, A)
+      1. A Steam 완전 종료 → 게임 실행 → 로그 `스팀 연결 실패!`가 한 번만 찍히고, 방 만들기 화면 아래 상태 줄은 비어 있다.
+      2. Create Room → Steam이 실행되고 상태 줄 `Starting Steam...` → Steam 로그인이 끝나면 게임을 다시 켜지 않고 대기방이 열린다. 로그 `스팀 연결 성공!` → `Steam이 준비되어 방 만들기를 이어갑니다.` → `스팀 로비 생성 성공!`. 대기방에서 나가면 상태 줄은 비어 있다.
+      3. A Steam을 오프라인 모드로 전환 → 게임 실행 → Create Room → 상태 줄 `Connecting to Steam...` 약 5초 → 팝업 `Steam is offline.` → OK. 확인 뒤 Steam을 온라인으로 되돌린다.
+    - [수동] 나중에 켠 게스트·참가 실패 (Normal, A·B)
+      4. B Steam 완전 종료 → B 게임 실행 → B가 Steam을 직접 실행·로그인 → B 로그 `스팀 연결 성공!`(게임 재실행 없음). A 방 만들기·초대 → B 수락 → B 대기방, 양쪽 슬롯에 A·B. B 로그 `로비 입장 성공!`.
+      5. 양쪽 나가기 → A 방 만들기·초대 → B가 수락하기 전에 A 나가기 → B 수락 → B 팝업 `Could not join the room.` → OK.
+    - [수동] 미설치·시간 초과 (Timeout, 명령 프롬프트에서 인자와 함께 실행. 로그에 `[S-403 TEMP] <인자> = <값>`이 찍히는지 확인하고, 인자 대소문자가 다르면 같은 줄에 경고가 붙는다)
+      6. A Steam 완전 종료 → `3RailCoop.exe -s403NotInstalled` → Create Room → Steam이 실행되지 않고 팝업 `Steam is not installed.` → OK.
+      7. A Steam 완전 종료 → `3RailCoop.exe -s403LaunchTimeout 3` → Create Room → Steam이 실행되고 3초 뒤 팝업 `Steam did not start or sign in within 30 seconds.`(문구의 30초는 기본값) → OK. Steam 로그인이 끝난 뒤 다시 Create Room → 바로 대기방(주기 재시도로 초기화됨).
+      8. A `3RailCoop.exe -s403CreateTimeout 0.01` → Create Room → 팝업 `Creating a room timed out.` → OK. 로그 `시간 초과 후 생성된 Steam 로비를 떠났습니다.`
+      9. A 인자 없이 실행해 방 만들기·초대, B `3RailCoop.exe -s403JoinTimeout 0.01` → 수락 → B 팝업 `Joining the room timed out.` → OK.
+      10. B `3RailCoop.exe -s403NgoTimeout 0.01` → 수락 → B 로그 `로비 입장 성공!` 뒤 팝업 `Connecting to the host timed out.` → OK, B는 방 만들기 화면.
+    - 수동으로 만들 수 없는 실패(로비 생성 요청·응답 실패, NGO 클라이언트 시작 실패, Steam 전송이 NGO 대기 시간 전에 연결 시도를 끊는 경우 등)는 문구 선택 EditMode 테스트와 코드로만 확인한다.
+  - 메모: 개발 빌드(앱 ID 480, `steam_appid.txt`)에서는 `SteamAPI.RestartAppIfNecessary`가 동작하지 않아 `steam://` 실행을 쓴다. 출시용 처리는 별도 항목. 팝업 세부 모양은 O-08 결정 전까지 최소 형태로 둔다. Steam이 초기화됐지만 로그인되지 않았으면 5초 기다린 뒤 오프라인으로 알린다(D-023). `Timeout` 빌드의 임시 인자 코드는 수동 검증을 시작할 때 최신 코드에 넣어 빌드하고 되돌린다.
   - 선행: S-401
-  - 상태: 대기
+  - 상태: 수동 대기
+  - 결과: (2026-11-30 자동 부분 병합) 순수 C# `SteamStartupWait`(Create Room 결정, Steam 실행 대기 30초·로그인 대기 5초)·`SteamInitRetry`(1초 간격)·`LobbyMessages`(실패 8종 영문 문구), `SteamClientApp`(`steam://` 프로토콜 등록으로 설치 확인, `steam://open/main` 실행), `SteamBootstrap` 주기 재시도·`SteamInitialized` 이벤트·`DefaultExecutionOrder(-100)`, `SteamLobby` 대기 흐름·`OnLobbyFailed`, 새 `ErrorPopup` 프리팹(`UI_Popup_Error`), 방 만들기 화면 `StatusText`(비움, 700×60). EditMode 291/291, PlayMode 50/50. 코드 리뷰(high) 1차 important 3·nit 5, 재리뷰 important 2·nit 4 중 important 전부와 범위 안 nit 반영, 아래쪽 팝업 클릭(UI로 발생 불가)·초기화 실패 종류별 팝업(기준 밖)은 미수정. 기존 문제(Steam 종료 후 미복구)는 S-404 `후보`로 추가. 사용자가 [수동] 검증을 미룸. 자동 부분은 PR #—로 squash 병합.
+
+- [ ] S-404 Steam 종료·재시작 뒤 복구
+  - 기획 근거: §6 대기방과 스테이지 시작, D-010
+  - 완료 기준(초안, 승인 필요): 게임이 Steam에 연결된 뒤 Steam 클라이언트가 종료·재시작되어도 게임을 다시 켜지 않고 Steam 연결을 정리하고 다시 초기화한다. 그 상태에서 Create Room을 누르면 `Steam is offline`이 아니라 S-403의 Steam 자동 실행·대기 흐름을 따른다.
+  - 테스트: (착수 전에 정함)
+  - 메모: S-403 코드 리뷰에서 나온 기존 문제. 지금은 `SteamBootstrap.IsSteamInitialized`가 true로 남아 재시도가 멈추고, Create Room이 로그인 대기(5초)로 들어가 매번 오프라인 팝업이 뜬다. 착수 순서의 위치는 완료 기준을 승인할 때 정한다.
+  - 선행: S-403
+  - 상태: 후보
   - 결과: —
 
 ## M5. 무작위 장애물 패턴
