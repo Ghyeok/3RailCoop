@@ -9,7 +9,7 @@
 - 목표: MVP 완료 (D-007) 뒤 로컬 플레이 다듬기 우선(D-011). Steam·2PC 항목은 환경이 준비되면 `낮음` 묶음으로 진행.
 - MVP 체크리스트(SPEC): S-101(PR #9)·S-301(PR #10)·S-103(PR #11)·S-203(PR #12)·S-302(PR #13)·S-304(PR #14) 모두 완료. **MVP 완료 (2026-11-23).** 사용자 전체 플레이 8항목 통과.
 - 우선순위(D-011, PR #17): 높음 S-502 → S-602(→ S-306 → S-603 추가), 보통 S-201 → S-202(D-018), 낮음 S-401 [수동] → S-403 → S-701 → S-402 → S-501 → S-601 → S-702 → S-703 → S-704. 상태 `수동 대기` 있음.
-- 최신 요청: S-603(플레이어 위 1P·2P 표시와 합체 Material, PR #31)을 마쳤다(2026-11-30). S-201(PR #29) 수동 확인 중 사용자가 요청했고, 분리 방향을 보여 주는 쪽으로 기획을 바꿨다(D-021, PR #30). 이로써 `높음` 묶음을 모두 마쳤다. 다음은 `보통` S-202.
+- 최신 요청: S-202(전송 여유와 늦은 입력 처리, PR #32)를 마쳤다(2026-11-30). 착수 때 사용자가 L·한도 Inspector 필드 위치와 로컬 경로를 정했다(D-022). 이로써 `높음`·`보통` 묶음을 모두 마쳤다. 다음은 `낮음` 묶음(S-401 `수동 대기` 다음 S-403).
 - 사용자가 정한 MVP 값: 이동 쿨타임 기본 0.2초(Inspector 조절), 재시도 키 R, 테스트 스테이지는 난이도 1 핵심 패턴 4개(12→12, 23→23, 1→3→1→3→13→2, 13→2→13→2→13→2, 사이에 빈 사이클, 약 30초). 목표 거리는 마지막 장애물 직후, 속도 5, 사이클 간격 1초.
 - 유지되는 요청: 사용자의 명시적인 요청이 모든 규칙보다 우선한다.
 
@@ -43,6 +43,7 @@
 - PR #29: S-201. `CoopLanes.Step(시각, 그 시각의 CoopInput 목록, 쿨타임, w)`가 같은 시각 입력을 모두 반영한 뒤 판정한다. 상대 레일에 들어가면 `mergeConfirmTime`(들어간 시각 + w, float 필드에 저장해 경계 정밀도 문제 방지)에 합체를 확정하고, 그 전에 상대가 떠나면 취소한다. 확인 중 분리는 무시하고, 확정 시각과 같은 시각 입력은 합체 뒤에 반영한다. 들어간 플레이어는 확인 중 이동 불가(D-020). 알 수 없는 플레이어 번호는 예외. `CoopController`: `mergeConfirmSeconds`(0.1), 키 입력에 프레임 시각을 붙여 매 프레임 `Step`, 이동 쿨타임 < w이면 `OnValidate` 경고. `KillDeathRecord`는 로직 그대로(같은 시각 두 분리 = 분리한 플레이어 없음). EditMode 211/211, PlayMode 41/41. 수동 5단계 통과. 보고만 한 리뷰 지적: 프레임 하나가 w보다 길면 떠나는 입력이 합체 뒤 시각이 된다(프레임 시각 기준).
 - PR #30: D-021(분리 방향을 1P·2P 라벨과 합체 Material로 보여 준다, Game_Design §4 분리·§6·§9 수정), S-603 `대기`. 문서만 변경.
 - PR #31: S-603. `CoopLanes.TryGetSplitLanes`(실제 분리와 같은 `GetSplitDestinations`), `CoopController.IsMerged`·`TryGetSplitLanes`, 새 `CoopPlayerVisuals`(씬 `PlayerVisuals`, LateUpdate에서 라벨 위치·카메라 방향·합체 확정 뒤 Material). 합체 Material은 URP Lit + 4×1 텍스처(`Assets/Materials/MergedPlayer1Left`·`MergedPlayer2Left`, 캡슐 UV u=0.5가 -X). 라벨은 TextMeshPro(Maplestory Bold SDF), 높이 1.6·벌림 0.5·크기 6. EditMode 223/223, PlayMode 48/48. 수동 5단계 통과. 주의: `[UnityTest]`에 `[TestCase]`를 쓰면 `ExpectedResult = null`이 필요하다.
+- PR #32: S-202. 순수 C# `CoopInputTimeline`: `Receive(입력, 누른 시각, 도착 시각, L, 한도)`가 판정 시각을 정하고(제때 = 누른 시각 + L, 한도 미만 늦음 = 도착 시각, 도착 ≥ `(float)(반영 예정 + 한도)`이면 버림), `Advance(now, 쿨타임, w)`가 판정 시각 순서·같은 시각 한 번에 `CoopLanes.Step`을 부르고 `TimedCoopStep`을 돌려준다. 이미 판정한 시각에 받은 입력은 남은 입력 중 가장 이른 판정 시각이나 now에 함께 판정한다. 알 수 없는 플레이어 번호·이미 판정한 시각보다 앞선 도착은 `Receive`에서 예외. `CoopController`: `transmissionMarginSeconds`(0.06, 아직 미사용)·`lateInputLimitSeconds`(0.1)와 읽기 속성, 로컬 입력은 `ReceiveLocalInput`(L 0), `ResetToStart`에서 `Clear()`. EditMode 256/256, PlayMode 50/50. 리뷰 1차 important 1·재리뷰 important 2·nit 반영. 주의: 판정 시각을 float로 맞추는 곳(`dueTime`, 한도 시각)이 경계를 정하므로 바꿀 때 경계 테스트를 함께 본다.
 - PR #21: S-502. 순수 C# `StagePatternPlanner`(최대 나머지 배분, D-013 2단계 재분배, 반복 허용 선택, 섞기), `ObstaclePattern.difficulty`, 패턴 에셋 15개(난이도 1×10, 2×5). `ObstacleSpawner.patternOrder` Fixed(씬 기본)/Random(후보 15개, N=6, 70/30 미리 입력), 패턴 앞마다 빈 사이클 3개. 무작위 모드 클리어 지점 = 마지막 장애물 Z − Player1 시작 Z + `StageController.clearMarginAfterLastObstacle`(2). EditMode 122/122, PlayMode 28/28. 수동 통과.
 - 주의: Play 모드에서 TMP 텍스트가 렌더되면 `Assets/Maplestory Bold SDF.asset`(동적 아틀라스)이 바뀐다. 작업과 무관하면 커밋 전에 되돌린다.
 - 주의: 이 환경의 `python3`는 Windows Store 별칭이라 아무 일도 하지 않는다. 문서 수정은 Edit 도구로 한다.
@@ -55,8 +56,11 @@
 
 ## 4. 다음 할 일
 
-1. 다음은 `보통` S-202(전송 여유와 늦은 입력 처리, `대기`). 사용자가 착수를 지시하면 시작한다. S-201의 `CoopLanes.Step(시각, 입력 목록, 쿨타임, w)`를 시각 순서대로 부르는 입력 예약 계층을 순수 C#으로 두는 구조를 염두에 둔다(늦은 입력은 도착 순간의 판정 시각으로 다시 매긴다).
-2. S-401 수동 결과가 오면 반영. S-403(D-010, `대기`)은 `낮음` 묶음에서 S-401 뒤.
+1. 다음은 `낮음` 묶음. S-401은 `수동 대기`라 진행 중으로 세지 않으므로 S-403(Steam 자동 실행과 로비 오류 안내, D-010, `대기`)을 제안한다. 사용자가 착수를 지시하면 시작한다. 이 묶음은 Steam·2PC 환경이 필요하다(D-011).
+2. S-401 수동 결과가 오면 반영.
+3. S-402로 넘긴 것 (S-202 리뷰에서 보고만 함):
+   - `CoopController.Stepped`는 판정 시각을 넘기지 않아 `StageController`가 분리를 `Time.time`으로 기록한다(로컬은 같음). 온라인에서는 판정 시각(공통 시간)과 물리 사망 시각을 같은 시계로 재는 설계와 함께 정한다.
+   - `CoopInputTimeline`은 프레임마다 `Receive` 뒤 `Advance`를 부르고, 넘기는 시각은 재시도 뒤에도 같은 시계로 계속 늘어나야 한다(`Clear`는 판정 시각을 되돌리지 않는다). 온라인 호스트는 `CoopController.TransmissionMarginSeconds`·`LateInputLimitSeconds`를 쓴다.
 
 ## 5. 열린 질문과 필요한 사용자 응답
 
@@ -68,7 +72,7 @@
 
 ## 6. 작업 트리 상태와 임시 작업
 
-- 현재 브랜치: `main` (S-603 PR #31 병합 후).
+- 현재 브랜치: `main` (S-202 PR #32 병합 후).
 - 미커밋 변경: `ProjectSettings/ProjectSettings.asset`은 줄바꿈 차이로만 변경 표시된다(내용 diff 없음). `Assets/Maplestory Bold SDF.asset`은 테스트·Play 실행으로 바뀐 동적 아틀라스이고, AI의 되돌리기 명령은 권한 설정에 막혔다. 둘 다 커밋하지 않는다. `InGameScene`의 `patternOrder`는 사용자가 Random으로 되돌려 main과 같다.
 - 주의: 씬 파일에 사용자 변경과 작업 변경이 섞이면, 사용자 줄만 main 값으로 바꾼 사본을 `git hash-object -w --path=<씬> <사본>`과 `git update-index --cacheinfo`로 stage해 작업 트리의 사용자 값을 보존한다.
 - 주의: 빌드하면 `ProjectSettings/ProjectSettings.asset`의 `preloadedAssets`에 Input System 액션 에셋이 남는다. 작업과 무관하므로 되돌린다.
