@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 
 /// <summary>
-/// CoopController 씬 통합: 전진 속도 통합과 시작 레일 검증 (S-203), 합체 확인 시간 (S-201).
+/// CoopController 씬 통합: 전진 속도 통합과 시작 레일 검증 (S-203), 합체 확인 시간 (S-201), 로컬 입력의 전송 여유 0 (S-202).
 /// </summary>
 public class CoopControllerTests
 {
@@ -110,6 +110,35 @@ public class CoopControllerTests
     }
 
     [UnityTest]
+    public IEnumerator LocalInput_AppliedNextFrame_IgnoringOnlineTransmissionMargin()
+    {
+        // 한 기기 로컬 플레이는 전송 여유가 0이다 (D-018). 온라인용 값을 크게 두어도 로컬 입력은 기다리지 않는다.
+        CoopController controller = CreateController(-4f, 4f, out Transform player1, out _);
+        SetField(controller, "transmissionMarginSeconds", 1f);
+        controller.gameObject.SetActive(true);
+        yield return null;
+
+        ReceiveLocalInput(controller, new CoopInput(0, 1, false));
+        yield return null;
+
+        Assert.AreEqual(0f, player1.position.x, 0.0001f, "다음 프레임 판정에서 2번 레일로 이동");
+    }
+
+    [UnityTest]
+    public IEnumerator ResetToStart_DropsInputsNotYetJudged()
+    {
+        CoopController controller = CreateController(-4f, 4f, out Transform player1, out _);
+        controller.gameObject.SetActive(true);
+        yield return null;
+
+        ReceiveLocalInput(controller, new CoopInput(0, 1, false));
+        controller.ResetToStart();
+        yield return null;
+
+        Assert.AreEqual(-4f, player1.position.x, 0.0001f, "재시도 전에 받은 입력은 재시도 뒤에 판정하지 않는다");
+    }
+
+    [UnityTest]
     public IEnumerator SameStartLane_LogsErrorAndDisables()
     {
         return AssertStartLaneRejected(-4f, -4.5f);
@@ -172,5 +201,14 @@ public class CoopControllerTests
         float cooldown = (float)typeof(CoopController).GetField("moveCooldownSeconds", FIELD_FLAGS).GetValue(controller);
         float confirm = (float)typeof(CoopController).GetField("mergeConfirmSeconds", FIELD_FLAGS).GetValue(controller);
         GetLanes(controller).Step(Time.time, inputs, cooldown, confirm);
+    }
+
+    /// <summary>
+    /// 키 입력 대신 이번 프레임 시각에 누른 로컬 입력을 컨트롤러에 넘긴다. 컨트롤러 Update가 이번 프레임 판정을 마친 뒤라
+    /// 다음 프레임 판정에서 반영된다.
+    /// </summary>
+    private static void ReceiveLocalInput(CoopController controller, CoopInput input)
+    {
+        typeof(CoopController).GetMethod("ReceiveLocalInput", FIELD_FLAGS).Invoke(controller, new object[] { input });
     }
 }

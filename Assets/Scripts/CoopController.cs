@@ -5,7 +5,8 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 한 기기에서 두 플레이어를 조작한다 (MVP, D-007). 키보드 입력에 누른 시각(프레임 시각)을 붙여
-/// <see cref="CoopLanes"/>로 이동·합체·분리를 판정하고 (D-018), 전진 속도를 한 곳에서 관리한다.
+/// <see cref="CoopInputTimeline"/>(로컬은 전송 여유 0)과 <see cref="CoopLanes"/>로 이동·합체·분리를 판정하고 (D-018),
+/// 전진 속도를 한 곳에서 관리한다.
 /// </summary>
 public class CoopController : MonoBehaviour
 {
@@ -33,15 +34,30 @@ public class CoopController : MonoBehaviour
     [Tooltip("상대가 있는 레일에 들어간 뒤 합체를 확정하기까지 기다리는 시간(초). 이 시간 안에 상대가 떠나면 합체하지 않는다. 최종값은 플레이 테스트로 정한다 (D-018).")]
     [SerializeField, Min(0f)] private float mergeConfirmSeconds = 0.1f;
 
+    [Header("Online (S-402)")]
+    [Tooltip("온라인 호스트는 입력을 누른 시각 + 이 시간(초)에 반영한다. 호스트 자신의 입력도 기다린다. 한 기기 로컬 플레이는 0을 쓴다. 실제 연결로 조정한다 (D-018).")]
+    [SerializeField, Min(0f)] private float transmissionMarginSeconds = 0.06f;
+    [Tooltip("반영 예정 시각보다 이 시간(초) 이상 늦게 도착한 입력은 버리고, 미만이면 도착한 순간에 반영한다. 실제 연결로 조정한다 (D-018).")]
+    [SerializeField, Min(0f)] private float lateInputLimitSeconds = 0.1f;
+
+    // 한 기기 로컬 플레이는 전송 여유가 0이라 누른 시각에 바로 판정한다 (D-018). 로컬도 온라인과 같은 입력 계층을 거친다 (D-022).
+    private const float LOCAL_TRANSMISSION_MARGIN_SECONDS = 0f;
+
     private CoopLanes lanes;
-    private readonly List<CoopInput> frameInputs = new List<CoopInput>();
+    private CoopInputTimeline timeline;
     private Vector3 player1StartPosition;
     private Vector3 player2StartPosition;
 
-    /// <summary>한 프레임의 이동·분리 판정이 끝나면 결과를 알린다 (암살 판정, D-015).</summary>
+    /// <summary>입력을 판정한 시각마다 이동·분리 결과를 알린다. 로컬은 키보드가 있으면 프레임마다 한 번이다 (암살 판정, D-015).</summary>
     public event Action<CoopStepResult> Stepped;
 
     public float ForwardSpeed => forwardSpeed;
+
+    /// <summary>온라인 호스트가 입력에 더할 전송 여유(초). 로컬은 쓰지 않는다 (S-402에서 연결).</summary>
+    public float TransmissionMarginSeconds => transmissionMarginSeconds;
+
+    /// <summary>반영 예정 시각보다 이만큼 이상 늦게 도착한 입력은 버린다(초).</summary>
+    public float LateInputLimitSeconds => lateInputLimitSeconds;
 
     /// <summary>합체가 확정되었는지. 합체 확인 중에는 false다 (D-018).</summary>
     public bool IsMerged => lanes != null && lanes.IsMerged;
@@ -87,6 +103,7 @@ public class CoopController : MonoBehaviour
         }
 
         lanes = new CoopLanes(player1StartLane, player2StartLane);
+        timeline = new CoopInputTimeline(lanes);
         AlignPlayers();
         player1StartPosition = player1.position;
         player2StartPosition = player2.position;
@@ -113,6 +130,7 @@ public class CoopController : MonoBehaviour
 
         player1.position = player1StartPosition;
         player2.position = player2StartPosition;
+        timeline.Clear();
         lanes.ResetToStart();
     }
 
@@ -125,23 +143,28 @@ public class CoopController : MonoBehaviour
         player1.position += forward;
         player2.position += forward;
 
-        // 이번 프레임에 누른 입력은 프레임 시각에 누른 것으로 본다 (로컬은 전송 여유 0, D-018).
-        frameInputs.Clear();
+        // 이번 프레임에 누른 입력은 프레임 시각에 누른 것으로 본다.
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null)
         {
             // 한 기기에서는 누가 분리 키를 눌렀는지 구분할 수 없어 두 플레이어가 같은 시각에 분리한 것으로 넘긴다.
             // 분리 시각이 같으면 분리한 플레이어가 없으므로 로컬에서는 암살이 기록되지 않는다 (D-019).
             bool split = keyboard[splitKey].wasPressedThisFrame;
-            frameInputs.Add(new CoopInput(0, ReadMove(keyboard, player1LeftKey, player1RightKey), split));
-            frameInputs.Add(new CoopInput(1, ReadMove(keyboard, player2LeftKey, player2RightKey), split));
+            ReceiveLocalInput(new CoopInput(0, ReadMove(keyboard, player1LeftKey, player1RightKey), split));
+            ReceiveLocalInput(new CoopInput(1, ReadMove(keyboard, player2LeftKey, player2RightKey), split));
         }
 
         // 입력이 없는 프레임에도 판정해야 확인 시간이 지난 합체를 확정한다.
-        CoopStepResult step = lanes.Step(Time.time, frameInputs, moveCooldownSeconds, mergeConfirmSeconds);
+        IReadOnlyList<TimedCoopStep> steps = timeline.Advance(Time.time, moveCooldownSeconds, mergeConfirmSeconds);
 
         AlignPlayers();
-        Stepped?.Invoke(step);
+        for (int i = 0; i < steps.Count; i++) Stepped?.Invoke(steps[i].Result);
+    }
+
+    /// <summary>한 기기의 입력은 누른 순간 도착하고 전송 여유 없이 판정한다 (D-018).</summary>
+    private void ReceiveLocalInput(CoopInput input)
+    {
+        timeline.Receive(input, Time.time, Time.time, LOCAL_TRANSMISSION_MARGIN_SECONDS, lateInputLimitSeconds);
     }
 
     private static int ReadMove(Keyboard keyboard, Key leftKey, Key rightKey)
