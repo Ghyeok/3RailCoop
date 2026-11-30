@@ -1,7 +1,8 @@
 using NUnit.Framework;
 
 /// <summary>
-/// 사망·암살 누적·초기화와 실시간 암살 판정 (S-602, D-015). 플레이어 번호는 0(Player1)·1(Player2)이다.
+/// 사망·암살 누적·초기화와 실시간 암살 판정 (S-602, D-015), 분리한 플레이어 판정 (S-201, D-019).
+/// 플레이어 번호는 0(Player1)·1(Player2)이다.
 /// </summary>
 public class KillDeathRecordTests
 {
@@ -137,18 +138,60 @@ public class KillDeathRecordTests
     public void Assassination_WhenOpponentMoveIgnoredByCooldown()
     {
         // 쿨타임으로 무시된 이동 입력은 CoopLanes가 이동으로 보고하지 않는다(레일이 바뀌지 않음).
-        var lanes = new CoopLanes(1, 2);
+        CoopLanes lanes = CreateMergedLanes();
         var record = new KillDeathRecord(WINDOW);
-        lanes.Step(0f, 0, -1, false, false, 0.2f);
-        Assert.IsTrue(lanes.IsMerged);
 
-        record.RecordStep(1f, lanes.Step(1f, 0, 0, true, false, 0.2f));
-        record.RecordStep(1.1f, lanes.Step(1.1f, 0, 1, false, false, 0.2f));
+        record.RecordStep(1f, StepLanes(lanes, 1f, new CoopInput(0, 0, true)));
+        record.RecordStep(1.1f, StepLanes(lanes, 1.1f, new CoopInput(1, 1, false)));
         Assert.AreEqual(CoopLanes.CENTER_LANE, lanes.Player2Lane, "분리 직후 쿨타임으로 이동 입력이 무시된다");
 
         record.RecordDeath(1.2f, 1);
 
         AssertCounts(record, 0, 1, 1, 0);
+    }
+
+    [TestCase(0, 1)]
+    [TestCase(1, 0)]
+    public void Assassination_CreditsFirstSplitter_WhenOpponentSplitsLater(int first, int later)
+    {
+        // 분리한 플레이어는 먼저 누른 한 명이고, 나중에 누른 분리는 무시한다 (D-019).
+        CoopLanes lanes = CreateMergedLanes();
+        var record = new KillDeathRecord(WINDOW);
+
+        record.RecordStep(1f, StepLanes(lanes, 1f, new CoopInput(first, 0, true)));
+        record.RecordStep(1.01f, StepLanes(lanes, 1.01f, new CoopInput(later, 0, true)));
+        record.RecordDeath(1.2f, later);
+
+        Assert.AreEqual(1, record.GetKills(first), "먼저 누른 플레이어의 암살");
+        Assert.AreEqual(0, record.GetKills(later));
+    }
+
+    [Test]
+    public void NoAssassination_WhenBothSplitAtSameTime_ThroughCoopLanes()
+    {
+        // 두 시각이 같으면 분리한 플레이어가 없다. 로컬 공용 분리 키가 이 경우다 (D-019).
+        CoopLanes lanes = CreateMergedLanes();
+        var record = new KillDeathRecord(WINDOW);
+
+        record.RecordStep(1f, StepLanes(lanes, 1f, new CoopInput(0, 0, true), new CoopInput(1, 0, true)));
+        record.RecordDeath(1.2f, 1);
+
+        AssertCounts(record, 0, 0, 1, 0);
+    }
+
+    /// <summary>Player2가 2번에서 1번으로 들어가 합체를 확정한 상태(1번 레일 합체).</summary>
+    private static CoopLanes CreateMergedLanes()
+    {
+        var lanes = new CoopLanes(1, 2);
+        StepLanes(lanes, 0f, new CoopInput(1, -1, false));
+        StepLanes(lanes, 0.5f);
+        Assert.IsTrue(lanes.IsMerged);
+        return lanes;
+    }
+
+    private static CoopStepResult StepLanes(CoopLanes lanes, float time, params CoopInput[] inputs)
+    {
+        return lanes.Step(time, inputs, 0.2f, 0.1f);
     }
 
     [Test]
@@ -164,9 +207,9 @@ public class KillDeathRecordTests
     }
 
     [Test]
-    public void NoAssassination_WhenBothSplitInSameFrame()
+    public void NoAssassination_WhenBothSplitAtSameTime()
     {
-        // 한 기기의 공용 분리 키는 두 플레이어의 동시 분리다.
+        // 두 플레이어의 분리 시각이 같으면 분리한 플레이어가 없다. 한 기기의 공용 분리 키가 이 경우다 (D-019).
         var record = new KillDeathRecord(WINDOW);
         record.RecordStep(1f, BothSplit);
 

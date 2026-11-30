@@ -1,10 +1,11 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 한 기기에서 두 플레이어를 조작한다 (MVP, D-007). 두 플레이어의 입력을 한 프레임 단위로 모아
-/// <see cref="CoopLanes"/>로 이동·합체·분리를 판정하고, 전진 속도를 한 곳에서 관리한다.
+/// 한 기기에서 두 플레이어를 조작한다 (MVP, D-007). 키보드 입력에 누른 시각(프레임 시각)을 붙여
+/// <see cref="CoopLanes"/>로 이동·합체·분리를 판정하고 (D-018), 전진 속도를 한 곳에서 관리한다.
 /// </summary>
 public class CoopController : MonoBehaviour
 {
@@ -29,8 +30,11 @@ public class CoopController : MonoBehaviour
     [SerializeField, Min(0f)] private float forwardSpeed = 5f;
     [Tooltip("레일이 바뀐 뒤·분리 직후 다음 이동을 받기까지의 시간(초). 최종값은 플레이 테스트로 정한다 (O-01).")]
     [SerializeField, Min(0f)] private float moveCooldownSeconds = 0.2f;
+    [Tooltip("상대가 있는 레일에 들어간 뒤 합체를 확정하기까지 기다리는 시간(초). 이 시간 안에 상대가 떠나면 합체하지 않는다. 최종값은 플레이 테스트로 정한다 (D-018).")]
+    [SerializeField, Min(0f)] private float mergeConfirmSeconds = 0.1f;
 
     private CoopLanes lanes;
+    private readonly List<CoopInput> frameInputs = new List<CoopInput>();
     private Vector3 player1StartPosition;
     private Vector3 player2StartPosition;
 
@@ -69,6 +73,18 @@ public class CoopController : MonoBehaviour
         player2StartPosition = player2.position;
     }
 
+    private void OnValidate()
+    {
+        // 들어간 플레이어는 합체 확인 시간 동안 이동할 수 없어, 쿨타임이 더 짧으면 쿨타임이 끝난 이동 입력도 버려진다 (D-020).
+        if (moveCooldownSeconds < mergeConfirmSeconds)
+        {
+            Debug.LogWarning(
+                $"이동 쿨타임({moveCooldownSeconds}초)이 합체 확인 시간({mergeConfirmSeconds}초)보다 짧습니다. "
+                + "상대 레일에 들어간 플레이어는 확인 시간 동안 이동할 수 없어, 쿨타임이 끝난 뒤 누른 이동도 확인 중에는 버려집니다 (D-020).",
+                this);
+        }
+    }
+
     /// <summary>
     /// 두 플레이어 위치와 합체 상태·분리 기록·쿨타임을 스테이지 시작 상태로 되돌린다 (재시도).
     /// </summary>
@@ -90,19 +106,20 @@ public class CoopController : MonoBehaviour
         player1.position += forward;
         player2.position += forward;
 
+        // 이번 프레임에 누른 입력은 프레임 시각에 누른 것으로 본다 (로컬은 전송 여유 0, D-018).
+        frameInputs.Clear();
         Keyboard keyboard = Keyboard.current;
-        if (keyboard == null) return;
+        if (keyboard != null)
+        {
+            // 한 기기에서는 누가 분리 키를 눌렀는지 구분할 수 없어 두 플레이어가 같은 시각에 분리한 것으로 넘긴다.
+            // 분리 시각이 같으면 분리한 플레이어가 없으므로 로컬에서는 암살이 기록되지 않는다 (D-019).
+            bool split = keyboard[splitKey].wasPressedThisFrame;
+            frameInputs.Add(new CoopInput(0, ReadMove(keyboard, player1LeftKey, player1RightKey), split));
+            frameInputs.Add(new CoopInput(1, ReadMove(keyboard, player2LeftKey, player2RightKey), split));
+        }
 
-        // 한 기기에서는 누가 분리 키를 눌렀는지 구분할 수 없어 두 플레이어의 분리 입력으로 함께 넘긴다.
-        // 동시 분리는 암살이 아니므로 로컬에서는 암살이 기록되지 않는다. 플레이어별 분리 입력은 S-601에서 다룬다 (D-015).
-        bool split = keyboard[splitKey].wasPressedThisFrame;
-        CoopStepResult step = lanes.Step(
-            Time.time,
-            ReadMove(keyboard, player1LeftKey, player1RightKey),
-            ReadMove(keyboard, player2LeftKey, player2RightKey),
-            split,
-            split,
-            moveCooldownSeconds);
+        // 입력이 없는 프레임에도 판정해야 확인 시간이 지난 합체를 확정한다.
+        CoopStepResult step = lanes.Step(Time.time, frameInputs, moveCooldownSeconds, mergeConfirmSeconds);
 
         AlignPlayers();
         Stepped?.Invoke(step);

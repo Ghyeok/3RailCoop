@@ -66,7 +66,7 @@ public class StageControllerTests
 
         // 1번·3번에서 중앙으로 들어와 합체한 상태를 만든다.
         CoopLanes lanes = GetLanes();
-        lanes.Step(Time.time, 1, -1, false, false, 0f);
+        MergeAtCenterNow(lanes);
         Assert.IsTrue(lanes.IsMerged);
 
         // 게임 오버로 만든 뒤 재시도한다.
@@ -281,7 +281,7 @@ public class StageControllerTests
         yield return null;
 
         // 1번·3번에서 중앙으로 들어와 합체하고, 두 플레이어 앞에 장애물을 둔다.
-        GetLanes().Step(Time.time, 1, -1, false, false, 0f);
+        MergeAtCenterNow(GetLanes());
         Assert.IsTrue(GetLanes().IsMerged);
         player1.position = new Vector3(0f, 0f, player1.position.z);
         player2.position = new Vector3(0f, 0f, player2.position.z);
@@ -444,6 +444,12 @@ public class StageControllerTests
     private CoopLanes GetLanes()
     {
         return (CoopLanes)typeof(CoopController).GetField("lanes", FIELD_FLAGS).GetValue(coop);
+    }
+
+    /// <summary>1번·3번에서 지금 함께 중앙으로 들어온다. 쿨타임과 합체 확인 시간을 0으로 넣어 바로 합체한다.</summary>
+    private static void MergeAtCenterNow(CoopLanes lanes)
+    {
+        lanes.Step(Time.time, new[] { new CoopInput(0, 1, false), new CoopInput(1, -1, false) }, 0f, 0f);
     }
 
     /// <summary>

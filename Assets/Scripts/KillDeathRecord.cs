@@ -3,6 +3,7 @@
 /// 플레이어 번호는 0(Player1)·1(Player2)이다.
 /// 암살: 한 플레이어만 분리한 뒤 정해진 시간 안에 상대가 직접 이동하지 않은 채 사망하면 분리한 플레이어의 암살을 올린다.
 /// 분리한 플레이어가 같은 시도에서 함께 사망하면 암살이 아니다(분리한 플레이어는 살아 있어야 한다, D-016).
+/// 분리한 플레이어는 먼저 누른 한 명이고, 두 플레이어의 분리 시각이 같으면 분리한 플레이어가 없다 (D-019).
 /// </summary>
 public class KillDeathRecord
 {
@@ -12,7 +13,7 @@ public class KillDeathRecord
     private readonly int[] kills = new int[PLAYER_COUNT];
     private readonly bool[] diedThisAttempt = new bool[PLAYER_COUNT];
 
-    // 암살 후보: 혼자 분리한 플레이어와 분리 시각. 상대가 직접 이동하거나 두 플레이어가 함께 분리하면 지운다.
+    // 암살 후보: 분리한 플레이어와 분리 시각. 상대가 직접 이동하거나 두 플레이어의 분리 시각이 같으면 지운다.
     private int? splitter;
     private float splitTime;
 
@@ -31,13 +32,13 @@ public class KillDeathRecord
     public int GetKills(int player) => kills[player];
 
     /// <summary>
-    /// 한 판정 단위(프레임)의 분리·이동 결과를 반영한다.
+    /// 한 판정 시각의 분리·이동 결과(<see cref="CoopLanes.Step"/>)를 반영한다. 나중에 누른 분리는 CoopLanes가 무시해 여기에 오지 않는다.
     /// </summary>
     public void RecordStep(float time, CoopStepResult step)
     {
         if (step.Player1Split || step.Player2Split)
         {
-            // 같은 프레임에 두 플레이어가 모두 분리하면 암살로 기록하지 않는다. 한 기기의 공용 분리 키가 이 경우다.
+            // 두 플레이어의 분리 시각이 같으면 분리한 플레이어가 없어 암살로 기록하지 않는다. 한 기기의 공용 분리 키가 이 경우다 (D-019).
             splitter = step.Player1Split && step.Player2Split ? (int?)null : step.Player1Split ? 0 : 1;
             splitTime = time;
             return;
