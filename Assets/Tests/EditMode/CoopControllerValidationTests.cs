@@ -6,6 +6,7 @@ using UnityEngine.TestTools;
 
 /// <summary>
 /// 이동 쿨타임이 합체 확인 시간보다 짧으면 Inspector 값을 바꿀 때 경고한다 (S-201, D-020).
+/// 온라인 전송 여유·늦은 입력 한도의 처음 값 (S-202, D-018).
 /// </summary>
 public class CoopControllerValidationTests
 {
@@ -37,6 +38,16 @@ public class CoopControllerValidationTests
         Validate(controller);
 
         LogAssert.NoUnexpectedReceived();
+    }
+
+    [Test]
+    public void OnlineInputDelay_DefaultsToInitialValues()
+    {
+        controllerObject = new GameObject("TestCoopController");
+        CoopController controller = controllerObject.AddComponent<CoopController>();
+
+        Assert.AreEqual(0.06f, controller.TransmissionMarginSeconds, "전송 여유");
+        Assert.AreEqual(0.1f, controller.LateInputLimitSeconds, "늦은 입력 한도");
     }
 
     private CoopController Create(float cooldown, float confirm)
