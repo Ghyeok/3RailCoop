@@ -2,14 +2,14 @@
 
 세션이나 컨텍스트가 초기화되어도 작업을 이어가기 위한 스냅샷이다. 매번 덮어쓰며, 이력은 SPEC 결과 필드와 git이 맡는다. 갱신 규칙은 `AGENTS.md`의 'HANDOFF 갱신'을 따른다.
 
-**마지막 갱신:** 2026-11-29
+**마지막 갱신:** 2026-11-30
 
 ## 1. 현재 목표와 최신 요청
 
 - 목표: MVP 완료 (D-007) 뒤 로컬 플레이 다듬기 우선(D-011). Steam·2PC 항목은 환경이 준비되면 `낮음` 묶음으로 진행.
 - MVP 체크리스트(SPEC): S-101(PR #9)·S-301(PR #10)·S-103(PR #11)·S-203(PR #12)·S-302(PR #13)·S-304(PR #14) 모두 완료. **MVP 완료 (2026-11-23).** 사용자 전체 플레이 8항목 통과.
-- 우선순위(D-011, PR #17): 높음 S-502 → S-602, 보통 S-201 → S-102 → S-202, 낮음 S-401 [수동] → S-403 → S-701 → S-402 → S-501 → S-601 → S-702 → S-703 → S-704. 상태 `수동 대기` 있음.
-- 최신 요청: S-306(D-017) 병합(PR #27). 이로써 `높음` 묶음(S-502 → S-305 → S-602 → S-306)을 모두 마쳤다. 2026-11-29에는 솔로 리듬 스토리 게임으로 장르를 바꾸는 안도 검토했으나, 사용자가 현실적인 조건 때문에 현재 2인 협동 기획을 유지하기로 했다.
+- 우선순위(D-011, PR #17): 높음 S-502 → S-602, 보통 S-201 → S-202(D-018), 낮음 S-401 [수동] → S-403 → S-701 → S-402 → S-501 → S-601 → S-702 → S-703 → S-704. 상태 `수동 대기` 있음.
+- 최신 요청: S-201 착수 전에 사용자가 grilling으로 이동·합체 판정 방식을 다시 검토했다(2026-11-30). 고정 틱 대신 타임라인 판정과 합체 확인 시간(D-018), 분리한 플레이어는 먼저 누른 한 명(D-019)으로 정하고, S-201(로컬 판정)·S-202(전송 여유와 늦은 입력 처리)를 다시 써 `대기`로 승인했으며 S-102는 삭제했다. 앞서 S-306(D-017, PR #27)으로 `높음` 묶음을 모두 마쳤다. 2026-11-29 장르 변경안을 검토한 뒤 현재 2인 협동 기획을 유지하기로 했다.
 - 사용자가 정한 MVP 값: 이동 쿨타임 기본 0.2초(Inspector 조절), 재시도 키 R, 테스트 스테이지는 난이도 1 핵심 패턴 4개(12→12, 23→23, 1→3→1→3→13→2, 13→2→13→2→13→2, 사이에 빈 사이클, 약 30초). 목표 거리는 마지막 장애물 직후, 속도 5, 사이클 간격 1초.
 - 유지되는 요청: 사용자의 명시적인 요청이 모든 규칙보다 우선한다.
 
@@ -38,7 +38,7 @@
 - PR #22: D-014(지나간 장애물 Destroy 정리, 생성·삭제를 한 곳으로 모아 풀링 전환 여지), O-10(풀링 전환 기준 미결), S-305 `대기` 추가.
 - PR #23: S-305. 순수 C# `ObstacleDespawn.IsPassed`, `ObstacleSpawner.despawnDistanceBehind`(기본 6, 카메라가 플레이어보다 뒤에 있는 거리). `Update`가 생성 순서 목록 앞에서부터 지나간 장애물을 지움. 생성·삭제는 `SpawnObstacle`·`DespawnObstacle`만 거침(풀링 전환 지점). EditMode 128/128, PlayMode 30/30. 수동 통과.
 - PR #25: S-602. 순수 C# `KillDeathRecord`(사망·암살, D-015·D-016)·`StageProgress`(진행 바), `CoopStepResult`, `StageRun.CountsAsDeath`(게임 오버 물리 단계 사망 판정), 상단 P1·P2 기록과 진행 바. 씬 패턴 순서는 사용자 요청으로 Random이 기본. EditMode 168/168, PlayMode 36/36. 수동 통과.
-- PR #27: S-306. `StageRun.Clearing`(클리어 확정, 화면 표시 전)·`ShowClear()`, 순수 C# `StageClearTiming`(마지막 장애물 사이클 생성 여부·남은 장애물 0), `ObstacleSpawner.HasSpawnedLastObstacle`·`HasDespawnedLastObstacle`(`UsesAutoClearDistance` 삭제). 두 모드 모두 마지막 장애물 Z + `clearMarginAfterLastObstacle`에서 판정하고, 마지막 장애물 사이클이 지워지면 `CLEAR`를 띄운다. `targetDistance`는 설정 오류(스포너 없음·비활성·장애물 없음)일 때만 쓴다. EditMode 177/177, PlayMode 39/39. 수동 통과. 리뷰 pre_existing(비활성 스포너 재시도 시 이전 시도 인덱스 잔존)은 SPEC 추가 여부를 사용자가 정해야 한다.
+- PR #27: S-306. `StageRun.Clearing`(클리어 확정, 화면 표시 전)·`ShowClear()`, 순수 C# `StageClearTiming`(마지막 장애물 사이클 생성 여부·남은 장애물 0), `ObstacleSpawner.HasSpawnedLastObstacle`·`HasDespawnedLastObstacle`(`UsesAutoClearDistance` 삭제). 두 모드 모두 마지막 장애물 Z + `clearMarginAfterLastObstacle`에서 판정하고, 마지막 장애물 사이클이 지워지면 `CLEAR`를 띄운다. `targetDistance`는 설정 오류(스포너 없음·비활성·장애물 없음)일 때만 쓴다. EditMode 177/177, PlayMode 39/39. 수동 통과. 리뷰 pre_existing(비활성 스포너 재시도 시 이전 시도 인덱스 잔존)은 사용자가 SPEC에 추가하지 않기로 했다.
 - PR #21: S-502. 순수 C# `StagePatternPlanner`(최대 나머지 배분, D-013 2단계 재분배, 반복 허용 선택, 섞기), `ObstaclePattern.difficulty`, 패턴 에셋 15개(난이도 1×10, 2×5). `ObstacleSpawner.patternOrder` Fixed(씬 기본)/Random(후보 15개, N=6, 70/30 미리 입력), 패턴 앞마다 빈 사이클 3개. 무작위 모드 클리어 지점 = 마지막 장애물 Z − Player1 시작 Z + `StageController.clearMarginAfterLastObstacle`(2). EditMode 122/122, PlayMode 28/28. 수동 통과.
 - 주의: Play 모드에서 TMP 텍스트가 렌더되면 `Assets/Maplestory Bold SDF.asset`(동적 아틀라스)이 바뀐다. 작업과 무관하면 커밋 전에 되돌린다.
 - 테스트 실행 방법 (pipeline 1.0.1 기준): 에디터를 열어둔 상태에서 `unity command test run --mode all --async-tests true --project-path C:/Unity/3RailCoop`로 시작하고, `unity command test status`로 결과를 확인한다. 에디터가 닫혀 있거나 다른 경로(worktree)면 `unity test <경로> --mode EditMode|PlayMode`를 쓴다. Editor 명령은 `unity command <group> <name>` 형식이고 매개변수는 kebab-case다. `test status`는 새 실행이 시작되기 전에 조회하면 직전 결과를 돌려주므로, `running`을 확인한 뒤 결과를 읽는다. PlayMode 실행 중에는 Editor 연결이 잠시 끊길 수 있다. PlayMode 실행이 끝나도 `test status`가 `running`에 머물 수 있다. 이때는 Console의 `[TestResultCollector] Run finished` 로그와 `C:/Users/gulww/AppData/LocalLow/DefaultCompany/3RailCoop/TestResults.xml`로 결과를 확인하고 `test cancel`로 정리한다. 컴파일 오류가 있으면 실행이 시작되지 않고 `running`으로 남으므로 `console status`의 `compilationFailed`를 먼저 확인한다. `--mode all`이면 TestResults.xml에는 마지막 모드(PlayMode) 결과만 남으므로 합계는 `test status`로 확인한다. 실행 뒤 `Assets/InitTestScene*.unity`가 남으면 지운다.
@@ -49,19 +49,20 @@
 
 ## 4. 다음 할 일
 
-1. 다음은 `보통` 첫 항목 S-201(`후보`). 착수 전에 완료 기준 승인과 O-04·O-09 논의가 필요하다.
-2. S-306 리뷰 pre_existing(비활성 스포너 재시도 시 이전 시도 인덱스 잔존)을 SPEC 항목으로 추가할지 사용자에게 확인한다.
+1. 다음은 `보통` 첫 항목 S-201(D-018·D-019, `대기`). 사용자가 착수를 지시하면 시작한다. 현재 `CoopController`가 매 프레임 `CoopLanes.Step`으로 판정하고, `KillDeathRecord.RecordStep`은 같은 프레임 두 분리를 암살 아님으로 처리한다(D-019로 바뀜).
+2. 그다음 S-202(`대기`, 선행 S-201).
 3. S-401 수동 결과가 오면 반영. S-403(D-010, `대기`)은 `낮음` 묶음에서 S-401 뒤.
 
 ## 5. 열린 질문과 필요한 사용자 응답
 
-- DECISION 미결 사항 O-01~O-09. O-06은 D-008로 결정. O-01(쿨타임 최종값)은 MVP 기본 0.2초로 두고 플레이 테스트로 정한다. O-04·O-09는 MVP 이후 S-201 논의에서 정한다.
+- DECISION 미결 사항: O-04·O-09는 D-018, O-05는 D-015·D-016·D-018·D-019로 정했다. O-01은 쿨타임 최종값만 남았다(기본 0.2초, 플레이 테스트로 정함). 합체 확인 시간 0.1초·전송 여유 0.06초·늦은 입력 한도 0.1초는 처음 값이며 플레이 테스트와 S-402에서 조정한다.
+- 전제(D-018): 레일 이동 애니메이션은 보이는 모습에만 넣고 판정은 순간이동으로 둔다. 기획 문서에는 적지 않는다.
 - CodeRabbit: 사용자가 GitHub에서 앱을 직접 제거했다 (2026-11-23). `.coderabbit.yaml`과 AGENTS.md의 CodeRabbit 문구는 남아 있으며, 정리 여부는 사용자 결정.
 - 리뷰 제안: Steamworks.NET 필수 참조로 PC 외 플랫폼 빌드가 불가하다. 다른 플랫폼 지원 시 SPEC 항목 추가.
 
 ## 6. 작업 트리 상태와 임시 작업
 
-- 현재 브랜치: `main` (S-306 병합 후).
+- 현재 브랜치: `main` (D-018·D-019 문서 병합 후).
 - 미커밋 변경: `ProjectSettings/ProjectSettings.asset`은 줄바꿈 차이로만 변경 표시된다(내용 diff 없음). `Assets/Maplestory Bold SDF.asset`은 테스트 실행으로 바뀐 동적 아틀라스이고, AI의 되돌리기 명령은 권한 설정에 막혔다. `Assets/Scenes/InGameScene.unity`는 사용자가 수동 확인 중 `ObstacleSpawner.patternOrder`를 Random에서 Fixed로 바꾼 상태다(main의 씬 기본값은 Random). 셋 다 커밋하지 않는다.
 - 주의: 빌드하면 `ProjectSettings/ProjectSettings.asset`의 `preloadedAssets`에 Input System 액션 에셋이 남는다. 작업과 무관하므로 되돌린다.
 - 임시 작업: `Build/S-401/Timeout` 빌드에 시간 초과 검증용 실행 인자(`-s401CreateTimeout`·`-s401JoinTimeout`·`-s401NgoTimeout`) 코드가 들어 있다. 소스(`SteamLobby.cs`)는 빌드 직후 되돌림(확인함). 소멸 조건: S-401 [수동] 검증이 끝나면 `Build/S-401` 폴더 삭제(gitignore 대상). 수동 검증 전에 S-401 대상 코드가 바뀌면 빌드를 다시 만든다.
