@@ -504,6 +504,43 @@ public class CoopLanesTests
         Assert.IsFalse(step.Player1Split || step.Player2Split, "분리가 일어나지 않았으면 분리로 보고하지 않는다");
     }
 
+    // ---- 분리 방향 표시 (S-603, D-021) ----
+
+    [TestCase(1, 2, 0, -1, 1, 2, Description = "1번 레일 합체: 들어온 Player2만 2번으로")]
+    [TestCase(2, 3, 1, 0, 2, 3, Description = "3번 레일 합체: 들어온 Player1만 2번으로")]
+    [TestCase(1, 2, 1, 0, 1, 3, Description = "2번 합체: Player1이 1번에서 진입")]
+    [TestCase(2, 3, 0, -1, 1, 3, Description = "2번 합체: Player2가 3번에서 진입")]
+    [TestCase(3, 2, -1, 0, 3, 1, Description = "2번 합체: Player1이 3번에서 진입")]
+    [TestCase(1, 3, 1, -1, 1, 3, Description = "2번 합체: 양쪽에서 같은 시각에 진입")]
+    public void SplitLanes_DuringConfirmationAndMerge_MatchActualSplit(
+        int start1, int start2, int move1, int move2, int expected1, int expected2)
+    {
+        var lanes = new CoopLanes(start1, start2);
+        Step(lanes, 0f, Move(P1, move1), Move(P2, move2));
+
+        Assert.IsTrue(lanes.TryGetSplitLanes(out int confirming1, out int confirming2), "확인 중에도 분리 방향을 준다");
+        Assert.AreEqual((expected1, expected2), (confirming1, confirming2), "확인 중");
+
+        Step(lanes, W);
+        Assert.IsTrue(lanes.TryGetSplitLanes(out int merged1, out int merged2));
+        Assert.AreEqual((expected1, expected2), (merged1, merged2), "합체 중");
+
+        Step(lanes, 1f, Split(P1));
+        AssertLanes(lanes, expected1, expected2);
+    }
+
+    [Test]
+    public void SplitLanes_DifferentLanes_ReturnsFalse()
+    {
+        var lanes = new CoopLanes(1, 2);
+        Assert.IsFalse(lanes.TryGetSplitLanes(out _, out _));
+
+        Merge(lanes, 0f, Move(P2, -1));
+        Step(lanes, 1f, Split(P1));
+
+        Assert.IsFalse(lanes.TryGetSplitLanes(out _, out _), "분리한 뒤");
+    }
+
     // ---- 판정 결과 보고 (암살 판정, D-015) ----
 
     [Test]

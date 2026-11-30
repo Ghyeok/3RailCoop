@@ -43,6 +43,25 @@ public class CoopController : MonoBehaviour
 
     public float ForwardSpeed => forwardSpeed;
 
+    /// <summary>합체가 확정되었는지. 합체 확인 중에는 false다 (D-018).</summary>
+    public bool IsMerged => lanes != null && lanes.IsMerged;
+
+    /// <summary>
+    /// 두 플레이어가 같은 레일에 있으면 지금 분리할 때 각자 갈 레일(1~3)을 주고 true를 반환한다 (D-021 표시).
+    /// 설정 오류로 시작하지 못했거나 다른 레일에 있으면 false다.
+    /// </summary>
+    public bool TryGetSplitLanes(out int player1Lane, out int player2Lane)
+    {
+        if (lanes == null)
+        {
+            player1Lane = 0;
+            player2Lane = 0;
+            return false;
+        }
+
+        return lanes.TryGetSplitLanes(out player1Lane, out player2Lane);
+    }
+
     /// <summary>진행 거리(TravelledDistance)의 기준인 Player1 시작 Z.</summary>
     public float StartZ => player1StartPosition.z;
 

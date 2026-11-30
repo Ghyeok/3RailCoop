@@ -347,11 +347,16 @@
   - 테스트:
     - EditMode: 1·2·3번 레일 합체와 양쪽 진입별로 계산한 분리 방향이 실제 분리 결과와 같다. 확인 중에도 같은 값을 준다. 다른 레일이면 방향이 없다.
     - PlayMode: 같은 레일에서 라벨이 분리 방향으로 벌어지고 갈라지면 돌아온다. 합체 확정 때 Material이 바뀌고 분리·재시도 때 돌아온다.
-    - [수동] 쿼터뷰에서 라벨이 읽히고 반반 Material의 좌우가 실제 분리 방향과 맞는지 확인
+    - [수동] 쿼터뷰에서 라벨이 읽히고 반반 Material의 좌우가 실제 분리 방향과 맞는지 확인. `InGameScene` Play 모드에서 Game 뷰를 클릭해 포커스를 준 뒤 진행한다(시작 P1 1번·P2 3번).
+      1. 시작하면 빨간 `1P`·파란 `2P`가 각 플레이어 머리 위에 보이고 전진해도 따라온다.
+      2. 가운데 합체: P1 `D`, 이어서 P2 `←` → 같은 레일이 되자마자 `1P` 라벨은 왼쪽, `2P`는 오른쪽으로 벌어진다. 합체가 확정되면 캡슐 왼쪽 반이 빨강, 오른쪽 반이 파랑이다. `Space` → P1 1번, P2 3번(표시와 같은 방향), 원래 색으로 돌아온다.
+      3. 끝 레일 합체: P2 `←`로 P2를 2번에 두고, P1 `D`와 P2 `←`를 거의 함께 눌러 P1 2번·P2 1번으로 자리를 바꾼다. P1 `←`(1번 합체) → `2P` 라벨은 왼쪽(벽 쪽), `1P`는 오른쪽, 캡슐 왼쪽 반이 파랑이다. `Space` → P1만 2번으로 간다.
+      4. 합체한 채 장애물에 부딪혀 게임 오버 → `R` → 원래 색과 라벨 위치로 돌아온다.
+      5. Inspector `PlayerVisuals`에서 Label Height·Label Spread·Label Font Size를 바꾸면 바로 반영된다.
   - 메모: S-201 수동 확인 중 사용자 요청 (2026-11-30).
   - 선행: S-201
-  - 상태: 대기
-  - 결과: —
+  - 상태: 보고됨
+  - 결과: (2026-11-30 보고) 순수 C# `CoopLanes.TryGetSplitLanes`가 같은 레일일 때 분리 시 갈 레일을 실제 분리와 같은 `GetSplitDestinations`로 계산한다. `CoopController.IsMerged`·`TryGetSplitLanes` 공개. 새 `CoopPlayerVisuals`(씬 `PlayerVisuals`)가 LateUpdate에서 라벨 위치(높이 1.6·벌림 0.5·글자 6, Inspector)와 카메라 방향, 합체 확정 뒤 Material을 정한다. 합체 Material은 URP Lit에 4×1 텍스처(캡슐 UV u=0.5가 -X)를 쓴 `Assets/Materials/MergedPlayer1Left`·`MergedPlayer2Left`. 라벨은 TextMeshPro(Maplestory Bold SDF), 색은 플레이어 색. EditMode 223/223, PlayMode 48/48. Game 뷰 캡처로 확인 중 라벨 벌림과 합체 반반 색 확인. 리뷰(high) nit 2건(합체 Material 미설정 오류 로그·나중에 생긴 Main Camera 찾기) 반영, 같은 레일인데 분리 기록이 없는 상태는 생길 수 없어 보고만, 작업 트리의 기존 씬 `patternOrder`·폰트 변경은 커밋 제외. 가정: 글자 Maplestory Bold SDF·높이 1.6·벌림 0.5·크기 6, 라벨은 카메라 회전과 같게, 게임 오버·클리어 화면에서도 라벨·반반 색 유지. [수동] 5단계 통과(2026-11-30).
 
 ## M7. 대기방과 스테이지 진행
 

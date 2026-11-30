@@ -1,0 +1,141 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// InGameScene의 1P·2P 라벨과 합체 Material 설정이 맞는지 확인한다 (S-603, D-021).
+/// 합체 Material의 좌우는 플레이어 캡슐 메시의 UV로 실제 왼쪽(-X)·오른쪽(+X) 면에 칠해지는 색을 본다.
+/// </summary>
+public class InGameSceneSetupTests
+{
+    private const string IN_GAME_SCENE_PATH = "Assets/Scenes/InGameScene.unity";
+    private const BindingFlags FIELD_FLAGS = BindingFlags.NonPublic | BindingFlags.Instance;
+    private const float COLOR_TOLERANCE = 0.01f;
+
+    private Scene scene;
+    private bool wasInHierarchy;
+    private bool loadedByTest;
+
+    [OneTimeSetUp]
+    public void OpenScene()
+    {
+        scene = SceneManager.GetSceneByPath(IN_GAME_SCENE_PATH);
+        wasInHierarchy = scene.IsValid();
+        loadedByTest = !scene.isLoaded;
+        if (loadedByTest)
+            scene = EditorSceneManager.OpenScene(IN_GAME_SCENE_PATH, OpenSceneMode.Additive);
+    }
+
+    [OneTimeTearDown]
+    public void CloseScene()
+    {
+        // 테스트 전 상태로 되돌린다. 남은 씬이 하나뿐이면 닫을 수 없으므로 그대로 둔다.
+        if (!loadedByTest || SceneManager.sceneCount <= 1)
+            return;
+
+        Assert.IsTrue(EditorSceneManager.CloseScene(scene, !wasInHierarchy), "InGameScene을 닫지 못했습니다.");
+    }
+
+    private List<T> FindInScene<T>() where T : Component
+    {
+        return scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<T>(true))
+            .ToList();
+    }
+
+    private CoopPlayerVisuals GetVisuals()
+    {
+        List<CoopPlayerVisuals> visuals = FindInScene<CoopPlayerVisuals>();
+        Assert.AreEqual(1, visuals.Count, "CoopPlayerVisuals는 씬에 하나");
+        return visuals[0];
+    }
+
+    private static T GetField<T>(object target, string name)
+    {
+        return (T)target.GetType().GetField(name, FIELD_FLAGS).GetValue(target);
+    }
+
+    [Test]
+    public void Visuals_ReferencesSceneCoopControllerAndPlayerRenderers()
+    {
+        CoopPlayerVisuals visuals = GetVisuals();
+        CoopController coop = FindInScene<CoopController>().Single();
+
+        Assert.AreSame(coop, GetField<CoopController>(visuals, "coopController"));
+        Assert.AreSame(GetField<Transform>(coop, "player1").GetComponent<Renderer>(), GetField<Renderer>(visuals, "player1Renderer"));
+        Assert.AreSame(GetField<Transform>(coop, "player2").GetComponent<Renderer>(), GetField<Renderer>(visuals, "player2Renderer"));
+    }
+
+    [TestCase("player1Label", "player1Renderer", "1P")]
+    [TestCase("player2Label", "player2Renderer", "2P")]
+    public void Label_ShowsPlayerNameInPlayerColor(string labelField, string rendererField, string expectedText)
+    {
+        CoopPlayerVisuals visuals = GetVisuals();
+        var label = GetField<TMP_Text>(visuals, labelField);
+        Color playerColor = GetField<Renderer>(visuals, rendererField).sharedMaterial.GetColor("_BaseColor");
+
+        Assert.IsNotNull(label);
+        Assert.AreEqual(expectedText, label.text);
+        AssertColor(playerColor, label.color, "글자 색은 플레이어 색");
+    }
+
+    [TestCase("mergedPlayer1Left", "player1Renderer", "player2Renderer")]
+    [TestCase("mergedPlayer2Left", "player2Renderer", "player1Renderer")]
+    public void MergedMaterial_PaintsLeftAndRightHalvesOfPlayerMesh(string materialField, string leftRendererField, string rightRendererField)
+    {
+        CoopPlayerVisuals visuals = GetVisuals();
+        var merged = GetField<Material>(visuals, materialField);
+        var leftRenderer = GetField<Renderer>(visuals, leftRendererField);
+        Color leftColor = leftRenderer.sharedMaterial.GetColor("_BaseColor");
+        Color rightColor = GetField<Renderer>(visuals, rightRendererField).sharedMaterial.GetColor("_BaseColor");
+        Assert.IsNotNull(merged, materialField);
+
+        Mesh mesh = leftRenderer.GetComponent<MeshFilter>().sharedMesh;
+        Vector3[] vertices = mesh.vertices;
+        Vector2[] uvs = mesh.uv;
+        int leftmost = 0;
+        int rightmost = 0;
+        for (int i = 1; i < vertices.Length; i++)
+        {
+            if (vertices[i].x < vertices[leftmost].x) leftmost = i;
+            if (vertices[i].x > vertices[rightmost].x) rightmost = i;
+        }
+
+        AssertColor(leftColor, SampleBaseColor(merged, uvs[leftmost]), "왼쪽(-X) 면");
+        AssertColor(rightColor, SampleBaseColor(merged, uvs[rightmost]), "오른쪽(+X) 면");
+    }
+
+    /// <summary>URP Lit의 기본 색(_BaseMap × _BaseColor)을 uv에서 읽는다. 텍스처는 가져오기 설정과 관계없이 원본 파일에서 읽는다.</summary>
+    private static Color SampleBaseColor(Material material, Vector2 uv)
+    {
+        Texture baseMap = material.GetTexture("_BaseMap");
+        Assert.IsNotNull(baseMap, $"{material.name}의 _BaseMap");
+
+        var texture = new Texture2D(2, 2);
+        try
+        {
+            Assert.IsTrue(texture.LoadImage(File.ReadAllBytes(AssetDatabase.GetAssetPath(baseMap))));
+            texture.filterMode = FilterMode.Point;
+            texture.wrapMode = TextureWrapMode.Repeat;
+            return texture.GetPixelBilinear(uv.x, uv.y) * material.GetColor("_BaseColor");
+        }
+        finally
+        {
+            Object.DestroyImmediate(texture);
+        }
+    }
+
+    private static void AssertColor(Color expected, Color actual, string message)
+    {
+        Assert.AreEqual(expected.r, actual.r, COLOR_TOLERANCE, message + " R");
+        Assert.AreEqual(expected.g, actual.g, COLOR_TOLERANCE, message + " G");
+        Assert.AreEqual(expected.b, actual.b, COLOR_TOLERANCE, message + " B");
+    }
+}

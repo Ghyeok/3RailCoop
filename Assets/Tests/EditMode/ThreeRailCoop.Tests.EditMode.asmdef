@@ -3,6 +3,7 @@
     "rootNamespace": "",
     "references": [
         "ThreeRailCoop",
+        "Unity.TextMeshPro",
         "Unity.Netcode.Runtime",
         "SteamNetworkingSockets Transport for Netcode for GameObjects",
         "UnityEngine.TestRunner",
