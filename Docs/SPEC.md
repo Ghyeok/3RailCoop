@@ -386,7 +386,7 @@
 
 ## M7. 대기방과 스테이지 진행
 
-- [ ] S-701 기존 구현 검증: 대기방 UI와 인게임 진입 `[수동]`
+- [x] S-701 기존 구현 검증: 대기방 UI와 인게임 진입 `[수동]`
   - 기획 근거: §6 대기방과 스테이지 시작
   - 대상: `UI_LobbyCanvas`, `UI_PlayerSlot`, `UI_Popup_FriendInvite`, `UI_SteamFriendSlot`, `UIManager`, `SteamLobby.StartGame()`
   - 완료 기준:
@@ -410,8 +410,8 @@
   - 메모: `SteamLobby.cs`에 `TODO : 실제 게임 시작 로직`(S-402·S-702 몫)이 남아 있다. `LobbyPlayer.cs`의 `TODO: UI 텍스트나 체크박스 갱신`은 완료 기준 5로 지웠다.
   - 메모: S-401 수동 검증(2026-11-30)에서 발견. 처음 만든 방의 빈 게스트 슬롯에 `Name`·`Host`·`Ready!` 기본 표시가 보인다(게스트가 나간 뒤 빈 슬롯은 정상). 친구 초대 팝업이 열릴 때마다 모든 Steam 친구 이름을 `Player.log`에 남긴다.
   - 메모: 완료 기준 2~5는 착수 때 사용자가 범위에 넣었다. [수동] 검증은 S-403 [수동] 10단계와 같은 2PC 세션에서 한다(2026-11-30 사용자 요청). 완료 기준 6은 첫 보고 뒤 사용자가 승인 전에 추가했다(2026-12-01).
-  - 상태: 보고됨
-  - 결과: (2026-12-01 보고) `UI_PlayerSlot.Awake`가 슬롯을 비워 처음 연 방의 빈 게스트 슬롯에 기본 글자가 보이지 않는다. `UI_Popup_FriendInvite`의 친구 이름 로그 삭제. `UI_LobbyCanvas.startButton`(씬 `StartButton`)을 대기방이 열릴 때 호스트일 때만 켠다. `LobbyPlayer`의 낡은 TODO 삭제. 방 만들기 화면 `QuitButton`(Create Room 아래, 500×100)이 `UI_LobbyCanvas.OnQuitClicked`(빌드는 `Application.Quit`, 에디터는 Play 모드 정지)를 부른다. EditMode 293/293, PlayMode 51/51(새 테스트 `LobbyCanvas_HasStartButtonInWaitingRoom`, `CreateRoomPanel_HasQuitButton`, `PlayerSlotTests`, 테스트 asmdef에 `UnityEngine.UI` 참조). 코드 리뷰(high) 2회 important 0. 1차 nit 3(SPEC 메모, 테스트 null 확인, 폰트·ProjectSettings 커밋 제외), 2차 nit 4(테스트 러너 생성 `Assets/Resources`는 실행 뒤 사라짐, 무관한 변경 커밋 제외, SPEC 결과 갱신, 에디터 Quit) 처리. pre_existing 2는 S-705·S-706 `후보`로 추가. [수동] 7단계 통과. 7단계(2026-12-01): Quit이 Create Room·상태 줄과 겹치지 않고, 누르면 프로세스가 끝난다(로그 정상 종료). 1~6단계(2026-12-01, A 데스크톱 호스트·B 노트북 게스트, `Build/S-701/Normal`): A 대기방 빈 게스트 슬롯에 글자·배지 없음(빈 아바타 흰 사각형은 남음), 친구 팝업에 이름·아바타 목록이 보이고 A 로그에 친구 이름 없음, B 수락 뒤 양쪽 슬롯 이름·아바타와 호스트 슬롯에만 `Host`, B에 시작 버튼 없음, A Ready가 양쪽 `혁건` 슬롯에 켜지고 꺼짐, A만 준비한 시작은 씬 유지와 `모든 플레이어가 준비되지 않았습니다.`, 둘 다 준비 뒤 A 시작으로 양쪽 `InGameScene`. A는 AI가 실행·로그·캡처, B는 사용자 확인.
+  - 상태: 완료
+  - 결과: (2026-12-01 보고) `UI_PlayerSlot.Awake`가 슬롯을 비워 처음 연 방의 빈 게스트 슬롯에 기본 글자가 보이지 않는다. `UI_Popup_FriendInvite`의 친구 이름 로그 삭제. `UI_LobbyCanvas.startButton`(씬 `StartButton`)을 대기방이 열릴 때 호스트일 때만 켠다. `LobbyPlayer`의 낡은 TODO 삭제. 방 만들기 화면 `QuitButton`(Create Room 아래, 500×100)이 `UI_LobbyCanvas.OnQuitClicked`(빌드는 `Application.Quit`, 에디터는 Play 모드 정지)를 부른다. EditMode 293/293, PlayMode 51/51(새 테스트 `LobbyCanvas_HasStartButtonInWaitingRoom`, `CreateRoomPanel_HasQuitButton`, `PlayerSlotTests`, 테스트 asmdef에 `UnityEngine.UI` 참조). 코드 리뷰(high) 2회 important 0. 1차 nit 3(SPEC 메모, 테스트 null 확인, 폰트·ProjectSettings 커밋 제외), 2차 nit 4(테스트 러너 생성 `Assets/Resources`는 실행 뒤 사라짐, 무관한 변경 커밋 제외, SPEC 결과 갱신, 에디터 Quit) 처리. pre_existing 2는 S-705·S-706 `후보`로 추가. [수동] 7단계 통과. 7단계(2026-12-01): Quit이 Create Room·상태 줄과 겹치지 않고, 누르면 프로세스가 끝난다(로그 정상 종료). 1~6단계(2026-12-01, A 데스크톱 호스트·B 노트북 게스트, `Build/S-701/Normal`): A 대기방 빈 게스트 슬롯에 글자·배지 없음(빈 아바타 흰 사각형은 남음), 친구 팝업에 이름·아바타 목록이 보이고 A 로그에 친구 이름 없음, B 수락 뒤 양쪽 슬롯 이름·아바타와 호스트 슬롯에만 `Host`, B에 시작 버튼 없음, A Ready가 양쪽 `혁건` 슬롯에 켜지고 꺼짐, A만 준비한 시작은 씬 유지와 `모든 플레이어가 준비되지 않았습니다.`, 둘 다 준비 뒤 A 시작으로 양쪽 `InGameScene`. A는 AI가 실행·로그·캡처, B는 사용자 확인. 2026-12-01 사용자 승인. PR #35로 squash 병합. 임시 빌드 `Build/S-701` 삭제.
 
 - [ ] S-702 인게임과 대기방 사이 흐름, 연결 종료 처리
   - 기획 근거: §6 게임 오버와 클리어, §6 연결 종료
