@@ -112,6 +112,27 @@ public class InGameSceneSetupTests
         AssertColor(rightColor, SampleBaseColor(merged, uvs[rightmost]), "오른쪽(+X) 면");
     }
 
+    [Test]
+    public void InGameNetwork_ReferencesSceneControllers()
+    {
+        // S-402: 온라인 인게임 동기화는 씬의 CoopController·StageController·ObstacleSpawner를 전환한다.
+        List<InGameNetwork> networks = FindInScene<InGameNetwork>();
+        Assert.AreEqual(1, networks.Count, "InGameNetwork는 씬에 하나");
+
+        Assert.AreSame(FindInScene<CoopController>().Single(), GetField<CoopController>(networks[0], "coopController"));
+        Assert.AreSame(FindInScene<StageController>().Single(), GetField<StageController>(networks[0], "stageController"));
+        Assert.AreSame(FindInScene<ObstacleSpawner>().Single(), GetField<ObstacleSpawner>(networks[0], "obstacleSpawner"));
+    }
+
+    [Test]
+    public void Spawner_UsesCoopControllerAsStageClock()
+    {
+        // S-402: 장애물 생성 시각·위치를 전진과 같은 시계로 계산해 두 PC가 같은 위치에 만든다.
+        ObstacleSpawner spawner = FindInScene<ObstacleSpawner>().Single();
+
+        Assert.AreSame(FindInScene<CoopController>().Single(), GetField<CoopController>(spawner, "stageClock"));
+    }
+
     /// <summary>URP Lit의 기본 색(_BaseMap × _BaseColor)을 uv에서 읽는다. 텍스처는 가져오기 설정과 관계없이 원본 파일에서 읽는다.</summary>
     private static Color SampleBaseColor(Material material, Vector2 uv)
     {

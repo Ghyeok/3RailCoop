@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Steamworks;
@@ -12,7 +13,8 @@ using UnityEngine.SceneManagement;
 /// 실행 인자로 켜는 2PC 자동 테스트 모드 (S-801). 개발 빌드에서만 동작한다.
 /// 기존 SteamLobby 진입점으로 방 만들기·초대·참가·준비·시작을 클릭 없이 진행하고,
 /// 단계마다 [AUTOTEST] 줄을 남긴 뒤 DONE PASS|FAIL로 끝나면 게임을 종료한다.
-/// 시나리오는 빌드 옆 AutoTest/&lt;이름&gt;.json이다. 입력 재생은 S-402에서 연결한다.
+/// 시나리오는 빌드 옆 AutoTest/&lt;이름&gt;.json이다. 인게임에서는 시도마다 자기 플레이어 입력을 출발 시각 기준으로
+/// 온라인 입력 경로에 넣고, 호스트가 판정한 레일·스테이지 상태를 STATE 줄로 남긴다 (S-402).
 /// </summary>
 public class AutoTestRunner : MonoBehaviour
 {
@@ -28,6 +30,9 @@ public class AutoTestRunner : MonoBehaviour
     private const double JOIN_TIMEOUT_SECONDS = 60;
     private const double READY_TIMEOUT_SECONDS = 60;
     private const double START_TIMEOUT_SECONDS = 60;
+    private const double ATTEMPT_START_TIMEOUT_SECONDS = 60;
+    private const double PLAY_TIMEOUT_SECONDS = 300;
+    private const float RETRY_DELAY_SECONDS = 1f;
     private const float QUIT_DELAY_SECONDS = 3f;
 
     private readonly AutoTestStepTimer timer = new AutoTestStepTimer();
@@ -42,6 +47,10 @@ public class AutoTestRunner : MonoBehaviour
     private bool sceneLoadCompleted;
     private bool sceneLoadTimedOutClients;
     private bool finished;
+    private AutoTestScenario scenario;
+    private InGameNetwork inGameNetwork;
+    private string inGameFailure;
+    private readonly Dictionary<int, double> attemptStartTimes = new Dictionary<int, double>();
 
     private static double Now => Time.realtimeSinceStartupAsDouble;
 
@@ -63,18 +72,41 @@ public class AutoTestRunner : MonoBehaviour
     private void Awake()
     {
         Application.logMessageReceived += OnLogMessageReceived;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    /// <summary>
+    /// 인게임 씬의 Awake 직후(Start·Update 전)에 STATE 줄 이벤트를 구독한다. 첫 시도는 게스트 준비 직후에 시작될 수 있어
+    /// 단계 진행을 기다리지 않는다 (S-402).
+    /// </summary>
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name != IN_GAME_SCENE || inGameNetwork != null)
+            return;
+
+        // 레일은 CoopController.Awake에서 시작 레일로 정해진다. 시도 STATE 줄보다 먼저 남긴다.
+        var coop = FindFirstObjectByType<CoopController>();
+        if (coop != null)
+        {
+            Log(AutoTestLog.STATE,
+                $"ingame scene={scene.name} p1Lane={coop.Player1Lane} p2Lane={coop.Player2Lane} merged={coop.IsMerged.ToString().ToLowerInvariant()}");
+        }
+
+        inGameNetwork = FindFirstObjectByType<InGameNetwork>();
+        if (inGameNetwork != null)
+            SubscribeInGame();
     }
 
     private IEnumerator Start()
     {
         Log("START", $"role={args.Role.ToString().ToLowerInvariant()} scenario={args.Scenario}");
-        if (!TryLoadScenario(out AutoTestScenario scenario, out string error))
+        if (!TryLoadScenario(out scenario, out string error))
         {
             Finish(false, $"scenario {error}");
             yield break;
         }
 
-        Log("STEP", $"scenario {scenario.Name} inputs={scenario.InputsFor(args.Role).Count}");
+        Log("STEP", $"scenario {scenario.Name} inputs={scenario.InputsFor(args.Role).Count} attempts={scenario.Attempts}");
         yield return args.Role == AutoTestRole.Host ? RunHost() : RunGuest();
     }
 
@@ -88,8 +120,10 @@ public class AutoTestRunner : MonoBehaviour
     private void OnDestroy()
     {
         Application.logMessageReceived -= OnLogMessageReceived;
+        SceneManager.sceneLoaded -= OnSceneLoaded;
         if (steamLobby != null)
             steamLobby.OnLobbyFailed -= OnLobbyFailed;
+        UnsubscribeInGame();
     }
 
     private void OnLogMessageReceived(string message, string stackTrace, LogType type)
@@ -115,6 +149,9 @@ public class AutoTestRunner : MonoBehaviour
         yield return Ready();
         if (finished) yield break;
 
+        // 첫 시도는 게스트 준비 직후에 시작될 수 있으므로 인게임 씬을 불러오기 전에 패턴 순서·시드를 정해 둔다 (S-402).
+        InGameNetwork.SetPatternOverrideForNextInGame(scenario.PatternOrder, scenario.Seed);
+
         var sceneManager = NetworkManager.Singleton.SceneManager;
         sceneManager.OnLoadEventCompleted += OnLoadEventCompleted;
         steamLobby.StartGame();
@@ -128,7 +165,7 @@ public class AutoTestRunner : MonoBehaviour
             yield break;
         }
 
-        yield return LogInGameStateAndFinish();
+        yield return RunInGame();
     }
 
     private IEnumerator RunGuest()
@@ -152,7 +189,7 @@ public class AutoTestRunner : MonoBehaviour
         yield return Wait("start", START_TIMEOUT_SECONDS, () => SceneManager.GetActiveScene().name == IN_GAME_SCENE);
         if (finished) yield break;
 
-        yield return LogInGameStateAndFinish();
+        yield return RunInGame();
     }
 
     private IEnumerator PrepareSteamAndPeer()
@@ -200,21 +237,111 @@ public class AutoTestRunner : MonoBehaviour
         Log(AutoTestLog.STATE, $"ready count={LobbyPlayers().Count}");
     }
 
-    private IEnumerator LogInGameStateAndFinish()
+    /// <summary>
+    /// 인게임에서 시나리오의 시도를 차례로 진행한다 (S-402). 시도마다 출발을 기다려 자기 플레이어 입력을 출발 시각 기준으로
+    /// 온라인 입력 경로에 넣고, 게임 오버·클리어 화면이 되면 다음 시도로 간다. 호스트는 1초 뒤 재시도한다.
+    /// </summary>
+    private IEnumerator RunInGame()
     {
         // 씬의 Start가 레일을 정한 뒤에 읽는다.
         yield return null;
 
         var coop = FindFirstObjectByType<CoopController>();
-        if (coop == null)
+        var stage = FindFirstObjectByType<StageController>();
+        if (coop == null || stage == null || inGameNetwork == null)
         {
             Finish(false, "ingame no-controller");
             yield break;
         }
 
-        Log(AutoTestLog.STATE,
-            $"ingame scene={SceneManager.GetActiveScene().name} p1Lane={coop.Player1Lane} p2Lane={coop.Player2Lane} merged={coop.IsMerged.ToString().ToLowerInvariant()}");
+        if (inGameNetwork.Role == OnlineRole.Local)
+        {
+            Finish(false, "ingame offline");
+            yield break;
+        }
+
+        IReadOnlyList<AutoTestInput> inputs = scenario.InputsFor(args.Role);
+        for (int attempt = 1; attempt <= scenario.Attempts; attempt++)
+        {
+            int current = attempt;
+            yield return Wait($"attempt {current}", ATTEMPT_START_TIMEOUT_SECONDS,
+                () => inGameNetwork.Attempt >= current && coop.AttemptStartTime.HasValue);
+            if (finished) yield break;
+
+            double start = coop.AttemptStartTime.Value;
+            int next = 0;
+            yield return Wait($"play {current}", PLAY_TIMEOUT_SECONDS, () =>
+            {
+                // 누른 시각은 시나리오 시각 그대로다. 그 시각이 지난 프레임에 넣는다.
+                while (next < inputs.Count && coop.ClockNow >= start + inputs[next].Time)
+                {
+                    AutoTestInput input = inputs[next++];
+                    coop.SubmitOwnInput(input.Input.Move, input.Input.Split, start + input.Time);
+                }
+
+                return stage.State == StageState.GameOver || stage.State == StageState.Cleared;
+            });
+            if (finished) yield break;
+
+            if (current < scenario.Attempts && args.Role == AutoTestRole.Host)
+            {
+                yield return new WaitForSecondsRealtime(RETRY_DELAY_SECONDS);
+                if (finished) yield break;
+
+                stage.Retry();
+            }
+        }
+
         Finish(true, null);
+    }
+
+    private void SubscribeInGame()
+    {
+        inGameNetwork.AttemptStarted += OnAttemptStarted;
+        inGameNetwork.LanesSynced += OnLanesSynced;
+        inGameNetwork.StageSynced += OnStageSynced;
+        inGameNetwork.Disconnected += OnInGameDisconnected;
+    }
+
+    private void UnsubscribeInGame()
+    {
+        if (inGameNetwork == null) return;
+
+        inGameNetwork.AttemptStarted -= OnAttemptStarted;
+        inGameNetwork.LanesSynced -= OnLanesSynced;
+        inGameNetwork.StageSynced -= OnStageSynced;
+        inGameNetwork.Disconnected -= OnInGameDisconnected;
+    }
+
+    // 아래 STATE 줄의 값은 모두 호스트가 정해 보낸 값이라 두 PC에서 같아야 한다. 시각은 시도 출발 시각부터 초 단위다.
+    private void OnAttemptStarted(int attempt, double startTime, int seed, ObstacleSpawner.PatternOrder patternOrder)
+    {
+        attemptStartTimes[attempt] = startTime;
+        Log(AutoTestLog.STATE, $"attempt n={attempt} seed={seed} order={patternOrder.ToString().ToLowerInvariant()}");
+    }
+
+    private void OnLanesSynced(int attempt, double time, LaneSnapshot lanes)
+    {
+        string split = lanes.SameLane ? $"{lanes.Player1SplitLane},{lanes.Player2SplitLane}" : "-";
+        Log(AutoTestLog.STATE,
+            $"lanes n={attempt} t={RelativeTime(attempt, time)} p1={lanes.Player1Lane} p2={lanes.Player2Lane} merged={lanes.Merged.ToString().ToLowerInvariant()} split={split}");
+    }
+
+    private void OnStageSynced(int attempt, StageSyncKind kind, double time)
+    {
+        Log(AutoTestLog.STATE, $"stage n={attempt} {kind.ToString().ToLowerInvariant()} t={RelativeTime(attempt, time)}");
+    }
+
+    private void OnInGameDisconnected()
+    {
+        if (inGameFailure == null) inGameFailure = "disconnected";
+    }
+
+    private string RelativeTime(int attempt, double time)
+    {
+        return attemptStartTimes.TryGetValue(attempt, out double start)
+            ? (time - start).ToString("0.000", CultureInfo.InvariantCulture)
+            : "?";
     }
 
     /// <summary>
@@ -230,6 +357,12 @@ public class AutoTestRunner : MonoBehaviour
             if (lobbyFailure.HasValue)
             {
                 Finish(false, $"lobby {lobbyFailure.Value}");
+                yield break;
+            }
+
+            if (inGameFailure != null)
+            {
+                Finish(false, inGameFailure);
                 yield break;
             }
 

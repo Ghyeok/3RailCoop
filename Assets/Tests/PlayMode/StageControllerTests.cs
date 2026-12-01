@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -226,6 +227,163 @@ public class StageControllerTests
     }
 
     [UnityTest]
+    public IEnumerator Disconnect_WhileClearing_ClearsAtOnce_ShowsBothMessages_IgnoresRetry()
+    {
+        // S-402, D-024: 클리어 확정 뒤 연결이 끊기면 장애물이 사라지기를 기다리지 않고 바로 클리어로 처리한다.
+        StageController stage = CreateStage(1000f);
+        TMP_Text message = CreateMessageText(stage);
+        ObstacleSpawner spawner = CreateRandomSpawner(2);
+        SetStageField(stage, "obstacleSpawner", spawner);
+        SetStageField(stage, "clearMarginAfterLastObstacle", CLEAR_MARGIN);
+        spawner.gameObject.SetActive(true);
+
+        yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 5f);
+        Assert.AreEqual(StageState.Clearing, stage.State);
+        Assert.IsFalse(spawner.HasDespawnedLastObstacle);
+
+        LogAssert.Expect(LogType.Log, new Regex("연결이 끊긴 뒤 확정"));
+        stage.OnPeerDisconnected();
+
+        Assert.AreEqual(StageState.Cleared, stage.State, "바로 클리어 화면");
+        Assert.IsTrue(stage.IsConnectionLost);
+        Assert.IsFalse(coop.enabled, "그 자리에서 멈춘다");
+        Assert.IsTrue(message.gameObject.activeSelf);
+        Assert.AreEqual("CLEAR!\nConnection lost", message.text);
+
+        float z = player1.position.z;
+        stage.Retry();
+        yield return null;
+        Assert.AreEqual(StageState.Cleared, stage.State, "연결이 끊긴 뒤 재시도는 무시한다");
+        Assert.AreEqual(z, player1.position.z);
+    }
+
+    [UnityTest]
+    public IEnumerator Disconnect_WhilePlaying_FreezesInPlace_IgnoresCollisionAndRetry()
+    {
+        StageController stage = CreateStage(1000f);
+        TMP_Text message = CreateMessageText(stage);
+        yield return new WaitForSeconds(0.1f);
+
+        stage.OnPeerDisconnected();
+        float z = player1.position.z;
+        yield return new WaitForSeconds(0.1f);
+
+        Assert.AreEqual(StageState.Playing, stage.State, "진행 중이면 상태는 그대로 멈춘다");
+        Assert.IsFalse(coop.enabled);
+        Assert.AreEqual(z, player1.position.z, "전진하지 않는다");
+        Assert.AreEqual("Connection lost", message.text);
+        Assert.IsTrue(message.gameObject.activeSelf);
+
+        typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
+        Assert.AreEqual(StageState.Playing, stage.State, "끊긴 뒤 충돌은 판정하지 않는다");
+        Assert.AreEqual(0, stage.Record.GetDeaths(0));
+    }
+
+    [UnityTest]
+    public IEnumerator Disconnect_AfterGameOver_KeepsGameOver_ShowsConnectionLost()
+    {
+        StageController stage = CreateStage(1000f);
+        TMP_Text message = CreateMessageText(stage);
+        yield return null;
+        typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
+        Assert.AreEqual(StageState.GameOver, stage.State);
+
+        stage.OnPeerDisconnected();
+        stage.Retry();
+
+        Assert.AreEqual(StageState.GameOver, stage.State, "재시도는 무시한다");
+        Assert.AreEqual("GAME OVER\nConnection lost", message.text);
+    }
+
+    [UnityTest]
+    public IEnumerator Guest_FollowsHostStage_IgnoresOwnCollisionAndRetry()
+    {
+        // S-402: 게스트는 충돌·클리어를 판정하지 않고 호스트가 정한 상태를 따른다. 게임 오버 때 호스트가 멈춘 시각의 위치로 맞춘다.
+        StageController stage = CreateStage(1000f);
+        TMP_Text message = CreateMessageText(stage);
+        coop.AttachNetwork(null, OnlineRole.Guest);
+        stage.AttachNetwork(null, OnlineRole.Guest);
+
+        double start = Time.time + 0.1;
+        stage.BeginOnlineAttempt(start, 1, ObstacleSpawner.PatternOrder.Fixed);
+        yield return new WaitUntil(() => Time.time > start + 0.1);
+        Assert.Greater(player1.position.z, 0f, "출발 시각부터 전진");
+
+        typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
+        Assert.AreEqual(StageState.Playing, stage.State, "게스트 화면의 충돌은 판정하지 않는다");
+
+        stage.ApplyHostStage(StageSyncKind.GameOver, start + 0.04);
+        Assert.AreEqual(StageState.GameOver, stage.State);
+        Assert.IsFalse(coop.enabled);
+        Assert.AreEqual(0.2f, player1.position.z, 0.0001f, "호스트가 멈춘 위치(속도 5 × 0.04초)");
+        Assert.AreEqual("GAME OVER\nWaiting for host", message.text);
+
+        stage.Retry();
+        Assert.AreEqual(StageState.GameOver, stage.State, "게스트의 재시도는 무시한다");
+
+        // 호스트의 재시도: 두 번째 시도가 시작 위치에서 다시 출발한다.
+        start = Time.time + 0.1;
+        stage.BeginOnlineAttempt(start, 2, ObstacleSpawner.PatternOrder.Fixed);
+        Assert.AreEqual(StageState.Playing, stage.State);
+        Assert.AreEqual(0f, player1.position.z);
+        Assert.IsTrue(coop.enabled);
+        Assert.IsFalse(message.gameObject.activeSelf);
+
+        stage.ApplyHostStage(StageSyncKind.Clearing, start + 0.05);
+        Assert.AreEqual(StageState.Clearing, stage.State);
+        LogAssert.Expect(LogType.Log, new Regex("스테이지 클리어를 확정했습니다"));
+        stage.ApplyHostStage(StageSyncKind.Cleared, start + 0.06);
+        Assert.AreEqual(StageState.Cleared, stage.State);
+        Assert.AreEqual("CLEAR!\nWaiting for host", message.text);
+        yield return null;
+    }
+
+    [UnityTest]
+    public IEnumerator Host_ReportsGameOverWithPositionTime_AndWaitsForNetworkToRetry()
+    {
+        StageController stage = CreateStage(1000f);
+        coop.AttachNetwork(null, OnlineRole.Host);
+        stage.AttachNetwork(null, OnlineRole.Host);
+        var judged = new List<(StageSyncKind Kind, double Time)>();
+        stage.StageJudged += (kind, time) => judged.Add((kind, time));
+
+        double start = Time.time + 0.2;
+        stage.BeginOnlineAttempt(start, 1, ObstacleSpawner.PatternOrder.Fixed);
+        yield return null;
+        Assert.AreEqual(0f, player1.position.z, "출발 전에는 서 있다");
+
+        yield return new WaitUntil(() => Time.time > start + 0.1);
+        typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
+
+        Assert.AreEqual(StageState.GameOver, stage.State);
+        Assert.AreEqual(1, judged.Count);
+        Assert.AreEqual(StageSyncKind.GameOver, judged[0].Kind);
+        Assert.AreEqual(coop.PositionTime, judged[0].Time, "멈춘 위치를 계산한 시각");
+        Assert.AreEqual(coop.DistanceAt(judged[0].Time), player1.position.z, 0.0001f);
+
+        // 호스트 재시도는 네트워크가 출발 시각을 정해야 진행된다.
+        stage.Retry();
+        Assert.AreEqual(StageState.GameOver, stage.State);
+    }
+
+    [UnityTest]
+    public IEnumerator FirstOnlineAttempt_RestartsRunThatEndedBeforeStart()
+    {
+        // 출발 전에 상태가 바뀌었어도 첫 시도는 처음 상태에서 시작한다 (S-402 리뷰).
+        StageController stage = CreateStage(1000f);
+        coop.AttachNetwork(null, OnlineRole.Host);
+        stage.AttachNetwork(null, OnlineRole.Host);
+        yield return null;
+        typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
+        Assert.AreEqual(StageState.GameOver, stage.State);
+
+        stage.BeginOnlineAttempt(Time.time + 0.1, 1, ObstacleSpawner.PatternOrder.Fixed);
+
+        Assert.AreEqual(StageState.Playing, stage.State);
+        Assert.IsTrue(coop.enabled);
+    }
+
+    [UnityTest]
     public IEnumerator RandomMode_InactiveSpawner_UsesInspectorTargetDistance()
     {
         // 무작위 모드 스포너가 비활성이면 클리어 지점이 정해지지 않으므로 Inspector 목표 거리로 클리어한다.
@@ -377,6 +535,15 @@ public class StageControllerTests
         Assert.That(coop.TravelledDistance, Is.GreaterThanOrEqualTo(clearDistance));
         Assert.That(coop.TravelledDistance, Is.LessThanOrEqualTo(clearDistance + coop.ForwardSpeed * Time.maximumDeltaTime),
             "클리어는 클리어 지점을 넘은 첫 프레임에 일어난다");
+    }
+
+    private TMP_Text CreateMessageText(StageController stage)
+    {
+        var messageObject = new GameObject("TestMessageText");
+        created.Add(messageObject);
+        TMP_Text message = messageObject.AddComponent<TextMeshPro>();
+        SetStageField(stage, "messageText", message);
+        return message;
     }
 
     private RectTransform CreateProgressFill()

@@ -27,12 +27,13 @@
 - `steam_appid.txt`(480)는 자동으로 들어가지 않으므로 프로젝트 루트의 것을 exe 옆에 복사한다.
 - 빌드하면 `ProjectSettings/ProjectSettings.asset`의 `preloadedAssets`가 바뀌므로 되돌린다.
 - B에 넘길 때는 기존 멀티 테스트 빌드 방식(README.md 포함 zip, `_BurstDebugInformation_DoNotShip` 제외, Drive `G:\내 드라이브\CoopGameTest`, 이전 zip은 지움)을 따른다.
+- B(노트북)에는 Google Drive 데스크톱이 없다. B 세션은 사용자에게 Drive 웹에서 zip을 B의 `Downloads`로 받아 달라고 요청하고, 받은 뒤 sha256을 확인한다. Drive 동기화가 끝나기 전에는 웹에 보이지 않을 수 있다.
 
 ## 4. 실행 인자
 
 | 인자 | 값 | 설명 |
 |------|-----|------|
-| `-autotest` | 시나리오 이름 | exe 옆 `AutoTest/<이름>.json`을 읽는다. 기본 시나리오는 `connect`. |
+| `-autotest` | 시나리오 이름 | exe 옆 `AutoTest/<이름>.json`을 읽는다. 시나리오 목록은 5장. |
 | `-autotestRole` | `host` 또는 `guest` | 소문자만 받는다. |
 | `-autotestPeer` | 상대 Steam 프로필 이름 | 친구 목록에서 프로필 이름(`GetFriendPersonaName`)이 대소문자까지 같은 친구 한 명을 찾는다. 내가 친구에게 붙인 별명은 쓰지 않는다. 로그인 직후 이름이 늦게 오면 30초 동안 다시 찾는다. |
 
@@ -65,10 +66,32 @@
 | `STATE ready` | `count=2` | 같음 | — |
 | `start` | 게임 시작, 모든 클라이언트 `InGameScene` 로드 완료 대기 | `InGameScene` 진입 대기 | 60초 |
 | `STATE ingame` | `scene=InGameScene p1Lane=1 p2Lane=3 merged=false` | 같음 | — |
+| `attempt <n>` | 게스트 시계 준비 뒤 출발 시각·시드를 정해 보낸다 | 출발 시각·시드를 받는다 | 60초 |
+| `STATE attempt` | `n=1 seed=402 order=random` | 같음 | — |
+| `play <n>` | 자기(Player1) 입력을 출발 시각 기준으로 넣고, 게임 오버·클리어 화면까지 진행 | 자기(Player2) 입력을 넣고 같은 상태가 될 때까지 진행 | 300초 |
+| `STATE lanes` | 판정한 레일이 바뀔 때마다 `n=1 t=1.060 p1=2 p2=3 merged=false split=-` | 받은 레일 | — |
+| `STATE stage` | `n=1 gameover t=8.316`, `clearing`, `cleared` | 받은 상태 | — |
 
-- 시간 초과는 `DONE FAIL timeout <단계>`, 로비 실패(S-403 팝업과 같은 원인)는 `DONE FAIL lobby <원인>`, 처리하지 못한 예외는 `DONE FAIL exception <메시지>`, 시나리오 파일 문제는 `DONE FAIL scenario <사유>`다.
+- 시간 초과는 `DONE FAIL timeout <단계>`, 로비 실패(S-403 팝업과 같은 원인)는 `DONE FAIL lobby <원인>`, 처리하지 못한 예외는 `DONE FAIL exception <메시지>`, 시나리오 파일 문제는 `DONE FAIL scenario <사유>`, 인게임 중 연결이 끊기면 `DONE FAIL disconnected`다.
 - `STATE lobby`는 NGO 접속과 Steam 로비 멤버 2명을 모두 확인한 뒤 남긴다(두 갱신의 순서가 정해져 있지 않다).
-- 시나리오 입력(`(시각, 플레이어, 입력)`)은 S-801에서 해석·검증·역할별 분리만 한다. 호스트는 Player1, 게스트는 Player2 몫이다. 게임 입력 경로 연결은 S-402에서 한다.
+- 인게임(S-402): 호스트는 Player1, 게스트는 Player2 입력을 맡는다. 시나리오 시각은 시도마다 출발 시각부터 초 단위이고, 그 시각에 누른 것으로 온라인 입력 경로에 넣는다. `STATE lanes`·`STATE stage`의 `t`는 호스트가 정한 판정 시각(출발 시각 기준)이라 두 PC가 같아야 한다. `split`은 같은 레일일 때 분리하면 각자 갈 레일(`1P,2P`)이다.
+- `attempts`가 2 이상이면 호스트가 게임 오버·클리어 화면 1초 뒤 자동으로 재시도하고, 마지막 시도가 끝나면 `DONE PASS`다.
+- `Player.log`의 `[NET]` 줄: 게스트는 왕복 시간(10개마다)과 시계 준비, 호스트는 게스트 입력마다 `추가 지연 … OnTime|Late|Dropped|Ignored`를 남긴다. 결과 보고의 지연 통계에 쓴다.
+
+### 시나리오 (S-402)
+
+| 이름 | 패턴 | 입력 | 기대 결과 |
+|------|------|------|-----------|
+| `connect` | 씬 설정(무작위) | 없음 | 출발 뒤 첫 장애물에서 게임 오버 |
+| `merge-split` | 무작위, 시드 4021 | 1P → 2번, 2P → 2번(가운데 합체), 2P 분리 | `split=1,3` 확인 중 → `merged=true` → 분리 뒤 `p1=1 p2=3` |
+| `cross` | 고정 | 1P → 2번, 같은 시각 1P 2→3·2P 3→2(교환), 1P가 2번에 들어간 직후 2P가 1번으로 떠남 | 합체 없이 `p1=3 p2=2` → `p1=2 p2=1`, 첫 장애물(1·2번 막힘)에서 게임 오버 |
+| `clear` | 고정 | 고정 스테이지 28사이클을 피하는 입력 18개 | `clearing` → `cleared` |
+| `retry` | 무작위, 시드 402, 2회 | 없음 | `attempt n=1 seed=402`, `n=2 seed=403`, 두 번 게임 오버 |
+
+- 기대 결과는 EditMode `AutoTestScenarioPlaybackTests`가 실제 판정 코드와 고정 스테이지로 미리 확인한다(게스트 입력 0·0.05·0.09초 늦음 포함).
+- 연결 끊김 확인: 시나리오 실행 중 한쪽 게임을 끝내면 남은 쪽은 그 자리에서 멈춰 `Connection lost`를 띄우고(`[NET] 상대와 연결이 끊겼습니다`), 자동 테스트는 `DONE FAIL disconnected`로 끝난다. 이 테스트에서는 이것이 정상이다.
+  - 끊김은 Steam 연결로 감지한다. 창 닫기(`(Get-Process -Id <PID>).CloseMainWindow()`)로 끝내면 대개 바로 감지하지만, 강제 종료(`Stop-Process -Force`)나 네트워크 단절은 Steam 연결 시간 초과(기본 10초, 바꾸지 않음) 뒤에 감지한다. 그동안 남은 쪽은 상대 입력 없이 계속 진행한다. 확인할 때는 창 닫기를 쓴다.
+  - 멈춘 화면 캡처는 끊김 로그 줄을 본 직후가 아니라 0.5~1초 뒤에 찍는다(화면 갱신 전에 찍으면 문구가 빠진다).
 
 ## 6. 세션 간 메시지 순서
 

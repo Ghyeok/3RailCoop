@@ -169,6 +169,32 @@ public class ObstacleSpawnerTests
         return MissingReference_LogsAndProceedsWithoutObstacles("forwardReference");
     }
 
+    [UnityTest]
+    public IEnumerator StageClockFailedToStart_FallsBackToFrameClock()
+    {
+        // 스테이지 시계(CoopController)가 설정 오류로 시작하지 못하면 예전처럼 프레임 시각으로 생성한다 (S-402 리뷰).
+        var player1 = new GameObject("TestClockPlayer1");
+        var player2 = new GameObject("TestClockPlayer2");
+        var coopObject = new GameObject("TestStageClock");
+        coopObject.SetActive(false);
+        created.AddRange(new Object[] { player1, player2, coopObject });
+        CoopController coop = coopObject.AddComponent<CoopController>();
+        typeof(CoopController).GetField("player1", FIELD_FLAGS).SetValue(coop, player1.transform);
+        typeof(CoopController).GetField("player2", FIELD_FLAGS).SetValue(coop, player2.transform);
+        LogAssert.Expect(LogType.Error, new Regex("서로 다른 레일"));
+        coopObject.SetActive(true);
+
+        ObstacleSpawner spawner = CreateSpawner(new List<int> { 1, 2 }, 0.1f);
+        SetField(spawner, "stageClock", coop);
+        LogAssert.Expect(LogType.Error, new Regex("스테이지 시계"));
+        spawner.gameObject.SetActive(true);
+        yield return null;
+
+        Assert.AreEqual(1, SpawnedPositions().Count, "첫 사이클을 생성한다");
+        yield return new WaitForSeconds(0.25f);
+        Assert.IsTrue(spawner.HasFinishedSpawning);
+    }
+
     private IEnumerator MissingReference_LogsAndProceedsWithoutObstacles(string field)
     {
         ObstacleSpawner spawner = CreateSpawner(new List<int> { 1, 2 }, 0.1f);

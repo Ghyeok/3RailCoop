@@ -177,6 +177,54 @@ public class StageRunTests
     }
 
     [Test]
+    public void ConfirmClear_WhilePlaying_ConfirmsRegardlessOfDistance()
+    {
+        // 게스트는 호스트가 확정한 클리어를 거리와 관계없이 따른다 (S-402).
+        var run = new StageRun(TARGET);
+        run.Advance(30f);
+
+        Assert.IsTrue(run.ConfirmClear());
+        Assert.AreEqual(StageState.Clearing, run.State);
+        Assert.IsFalse(run.ReportCollision(1f), "확정 뒤 충돌은 무시");
+        Assert.IsTrue(run.ShowClear());
+    }
+
+    [TestCase(StageState.GameOver)]
+    [TestCase(StageState.Clearing)]
+    [TestCase(StageState.Cleared)]
+    public void ConfirmClear_WhenNotPlaying_IsIgnored(StageState state)
+    {
+        var run = new StageRun(TARGET);
+        if (state == StageState.GameOver) run.ReportCollision(1f);
+        else run.Advance(TARGET);
+        if (state == StageState.Cleared) run.ShowClear();
+
+        Assert.IsFalse(run.ConfirmClear());
+        Assert.AreEqual(state, run.State);
+    }
+
+    [TestCase(StageState.Playing)]
+    [TestCase(StageState.Clearing)]
+    [TestCase(StageState.GameOver)]
+    [TestCase(StageState.Cleared)]
+    public void Reset_FromAnyState_StartsOver(StageState state)
+    {
+        // 온라인 시도는 호스트가 정하므로 이전 시도가 끝나지 않았어도 처음 상태로 되돌린다 (S-402).
+        var run = new StageRun(TARGET);
+        if (state == StageState.Playing || state == StageState.GameOver) run.Advance(30f);
+        else run.Advance(TARGET);
+        if (state == StageState.GameOver) run.ReportCollision(1f);
+        if (state == StageState.Cleared) run.ShowClear();
+        Assert.AreEqual(state, run.State);
+
+        run.Reset();
+
+        Assert.AreEqual(StageState.Playing, run.State);
+        Assert.AreEqual(0f, run.Distance);
+        Assert.IsTrue(run.ReportCollision(2f), "다시 충돌을 받는다");
+    }
+
+    [Test]
     public void Restart_WhilePlaying_IsIgnored()
     {
         var run = new StageRun(TARGET);

@@ -1,0 +1,11 @@
+{
+  "name": "cross",
+  "patternOrder": "fixed",
+  "inputs": [
+    { "time": 1.0, "player": 1, "input": "Right" },
+    { "time": 2.0, "player": 1, "input": "Right" },
+    { "time": 2.0, "player": 2, "input": "Left" },
+    { "time": 4.0, "player": 1, "input": "Left" },
+    { "time": 4.05, "player": 2, "input": "Left" }
+  ]
+}
