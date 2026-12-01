@@ -461,8 +461,8 @@
   - 메모: 구현 방향(AI 가정, 2026-12-01 승인): 인게임 씬을 NGO Additive로 불러오고 LobbyScene은 화면(카메라·조명·캔버스 등)만 끈다. 대기방 복귀는 인게임 씬 언로드다. LobbyScene을 다시 불러오면 NGO가 NetworkManager 중복을 스스로 지우지 않아 이 방식을 쓴다. 원래 기준의 'Single 모드 로드로 `SteamLobby`가 파괴된다(PR #5 리뷰)'는 이 방식으로 없앤다.
   - 메모: 완료 기준은 2026-12-01 사용자가 승인했다(D-027). 원래 기준: 클리어 후 대기방 복귀·기록 초기화, 게스트 종료 시 호스트 대기방, 호스트 종료 시 게스트 메인 메뉴, 화면 구성은 O-08, LobbyScene 언로드 뒤 로비 상태·연결 종료 처리 유지.
   - 선행: S-402, S-601
-  - 상태: 진행 중
-  - 결과: —
+  - 상태: 보고됨
+  - 결과: (2026-12-01 보고) `SteamLobby.StartGame`이 인게임 씬을 NGO Additive로 불러오고, LobbyScene의 새 `InGameSceneFlow`(SteamLobby 오브젝트)가 인게임 동안 카메라·조명·볼륨·LobbyCanvas만 끄고 활성 씬을 인게임으로 둔다. 순수 C# `StageScreenRules`(게임 오버·클리어 화면 R·Esc 처리와 문구)·`LobbyReturnRules`(3초 복귀, 끊김 팝업 선택, 대기방·방 만들기 화면 선택, 불러오는 중 끊김 판정). `StageController.RequestReturnToRoom`·`ReturnToRoomRequested`(호스트만, 고른 뒤 R·Esc 무시), `LobbyPlayer.ClearReadyOnServer`, `UI_LobbyCanvas`가 켜질 때 로비 상태로 화면을 고르고 슬롯을 다시 채움(S-706), 팝업 `LobbyFailure.OtherPlayerLeft`·`HostConnectionLost`·`ConnectionLost`. 흐름: Esc → 준비 해제 → NGO로 인게임 씬 언로드, 끊김 → 3초 뒤 언로드(호스트 NGO, 게스트 로컬) → 화면 복귀·팝업, 내리기 실패는 1초 뒤 재시도, 내리기 시작할 때 인게임 오브젝트를 먼저 끔. 인게임 씬 Player1·Player2의 쓰지 않던 NetworkObject 제거. 자동 테스트 `rounds`·`return-room`·`STATE room`, 끊기면 `STEP returned` 뒤 종료하지 않음. EditMode 489/489, PlayMode 71/71. 코드 리뷰(high) 1차 important 4·nit 3 반영, pre_existing 1(마지막 시도 클리어 확정 중 끊김이 PASS), 재리뷰 important 2·nit 1 반영, important 1(인게임 중 새 참가 시 씬 동기화 꼬임, 범위 밖)·nit 1(팝업이 인게임 위에 남음, 사실 아님) 미수정. 2PC(A 호스트·B 게스트, `Build/S-702/Dev` r3): `return-room` STATE 82줄 일치·양쪽 DONE PASS·예외 0, 게스트 창 닫기 → A 약 3.0초 뒤 대기방·팝업·게스트 슬롯 빔·호스트 준비 꺼짐(사용자 확인), 같은 방 재참가 → 둘 다 준비·시작 → 인게임, 호스트 창 닫기 → B 약 3.1초 뒤 메인 메뉴·`Lost connection to the host.`·로비 떠남, 팝업 OK 뒤 Create Room으로 대기방 열림. 2PC에서 찾아 고친 것: 씬을 내리는 동안 카메라·라벨 NRE(r2), 호스트가 먼저 내리며 보낸 플레이어 NetworkObject 디스폰으로 게스트 NRE(r3).
 
 - [ ] S-703 두 PC Steam 전체 흐름 검증 (온라인 완료) `[수동]`
   - 기획 근거: §6 연결 종료, §9 MVP에서 확인할 기준
