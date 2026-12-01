@@ -62,6 +62,12 @@ public class CoopController : MonoBehaviour
     /// <summary>합체가 확정되었는지. 합체 확인 중에는 false다 (D-018).</summary>
     public bool IsMerged => lanes != null && lanes.IsMerged;
 
+    /// <summary>Player1의 현재 레일(1~3). 시작하지 못했으면 0이다 (S-801 자동 테스트 로그).</summary>
+    public int Player1Lane => lanes == null ? 0 : lanes.Player1Lane;
+
+    /// <summary>Player2의 현재 레일(1~3). 시작하지 못했으면 0이다 (S-801 자동 테스트 로그).</summary>
+    public int Player2Lane => lanes == null ? 0 : lanes.Player2Lane;
+
     /// <summary>
     /// 두 플레이어가 같은 레일에 있으면 지금 분리할 때 각자 갈 레일(1~3)을 주고 true를 반환한다 (D-021 표시).
     /// 설정 오류로 시작하지 못했거나 다른 레일에 있으면 false다.

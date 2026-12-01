@@ -54,6 +54,11 @@ public class SteamLobby : MonoBehaviour
     public bool IsInLobby => currentLobbyId.IsValid();
 
     /// <summary>
+    /// 지금 들어가 있는 Steam 로비. 로비 밖이면 Nil이다 (S-801 자동 테스트 로그).
+    /// </summary>
+    public CSteamID CurrentLobbyId => currentLobbyId;
+
+    /// <summary>
     /// 로비 생성·참가 과정의 실패. UI가 원인을 적은 오류 팝업을 띄운다 (S-403).
     /// </summary>
     public event Action<LobbyFailure> OnLobbyFailed;
@@ -71,10 +76,8 @@ public class SteamLobby : MonoBehaviour
     private Callback<SteamServersDisconnected_t> steamServersDisconnected;
     private Callback<SteamServersConnected_t> steamServersConnected;
 
-    /// <summary>
-    /// 호스트의 주소의 Key로 사용할 문자열
-    /// </summary>
-    private const string HOST_STEAM_ID_KEY = "HostSteamId";
+    /// <summary>호스트가 로비 데이터에 남기는 자기 Steam ID 키. 자동 테스트 게스트(S-801)는 이 값이 보인 뒤 참가한다.</summary>
+    public const string HOST_STEAM_ID_KEY = "HostSteamId";
 
     #region Lifecycle
 
@@ -530,6 +533,14 @@ public class SteamLobby : MonoBehaviour
     /// <param name="callback"></param>
     private void OnLobbyJoinRequested(GameLobbyJoinRequested_t callback)
     {
+        JoinLobby(callback.m_steamIDLobby);
+    }
+
+    /// <summary>
+    /// 로비에 참가한다. 초대 수락과 자동 테스트 모드(S-801)가 같은 경로를 쓴다.
+    /// </summary>
+    public void JoinLobby(CSteamID lobbyId)
+    {
         var manager = NetworkManager.Singleton;
 
         if (manager == null)
@@ -556,7 +567,7 @@ public class SteamLobby : MonoBehaviour
             return;
         }
 
-        requestedLobbyId = callback.m_steamIDLobby; // 참가 하고 싶은 로비 ID
+        requestedLobbyId = lobbyId; // 참가 하고 싶은 로비 ID
         isJoiningLobby = true;
 
         var call = SteamMatchmaking.JoinLobby(requestedLobbyId);
@@ -790,14 +801,16 @@ public class SteamLobby : MonoBehaviour
     }
 
     /// <summary>
-    /// 친구에게 초대를 보내는 메서드
+    /// 친구에게 초대를 보내는 메서드. 친구 초대 팝업과 자동 테스트 모드(S-801)가 쓴다.
     /// </summary>
     /// <param name="friendId"></param>
-    private void SendInvite(CSteamID friendId)
+    public void SendInvite(CSteamID friendId)
     {
         if (!currentLobbyId.IsValid()) return;
 
         bool sent = SteamMatchmaking.InviteUserToLobby(currentLobbyId, friendId);
+        if (!sent)
+            Debug.LogWarning("로비 초대를 보내지 못했습니다.");
     }
 
     /// <summary>
