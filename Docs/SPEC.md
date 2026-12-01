@@ -444,7 +444,7 @@
   - 상태: 완료
   - 결과: (2026-12-01 보고) `UI_PlayerSlot.Awake`가 슬롯을 비워 처음 연 방의 빈 게스트 슬롯에 기본 글자가 보이지 않는다. `UI_Popup_FriendInvite`의 친구 이름 로그 삭제. `UI_LobbyCanvas.startButton`(씬 `StartButton`)을 대기방이 열릴 때 호스트일 때만 켠다. `LobbyPlayer`의 낡은 TODO 삭제. 방 만들기 화면 `QuitButton`(Create Room 아래, 500×100)이 `UI_LobbyCanvas.OnQuitClicked`(빌드는 `Application.Quit`, 에디터는 Play 모드 정지)를 부른다. EditMode 293/293, PlayMode 51/51(새 테스트 `LobbyCanvas_HasStartButtonInWaitingRoom`, `CreateRoomPanel_HasQuitButton`, `PlayerSlotTests`, 테스트 asmdef에 `UnityEngine.UI` 참조). 코드 리뷰(high) 2회 important 0. 1차 nit 3(SPEC 메모, 테스트 null 확인, 폰트·ProjectSettings 커밋 제외), 2차 nit 4(테스트 러너 생성 `Assets/Resources`는 실행 뒤 사라짐, 무관한 변경 커밋 제외, SPEC 결과 갱신, 에디터 Quit) 처리. pre_existing 2는 S-705·S-706 `후보`로 추가. [수동] 7단계 통과. 7단계(2026-12-01): Quit이 Create Room·상태 줄과 겹치지 않고, 누르면 프로세스가 끝난다(로그 정상 종료). 1~6단계(2026-12-01, A 데스크톱 호스트·B 노트북 게스트, `Build/S-701/Normal`): A 대기방 빈 게스트 슬롯에 글자·배지 없음(빈 아바타 흰 사각형은 남음), 친구 팝업에 이름·아바타 목록이 보이고 A 로그에 친구 이름 없음, B 수락 뒤 양쪽 슬롯 이름·아바타와 호스트 슬롯에만 `Host`, B에 시작 버튼 없음, A Ready가 양쪽 `혁건` 슬롯에 켜지고 꺼짐, A만 준비한 시작은 씬 유지와 `모든 플레이어가 준비되지 않았습니다.`, 둘 다 준비 뒤 A 시작으로 양쪽 `InGameScene`. A는 AI가 실행·로그·캡처, B는 사용자 확인. 2026-12-01 사용자 승인. PR #35로 squash 병합. 임시 빌드 `Build/S-701` 삭제.
 
-- [ ] S-702 인게임과 대기방 사이 흐름, 연결 종료 처리 (S-706 합침)
+- [x] S-702 인게임과 대기방 사이 흐름, 연결 종료 처리 (S-706 합침)
   - 기획 근거: §6 대기방과 스테이지 시작, §6 게임 오버와 클리어, §6 연결 종료
   - 완료 기준 (D-027):
     1. 로비 유지: 게임을 시작해 인게임에 들어가도 Steam 로비, NGO 연결, `SteamLobby`의 연결 종료 처리(`OnClientStopped` 구독, 종료 시 `SteamMatchmaking.LeaveLobby`)가 유지된다. 대기방으로 돌아와도 NetworkManager·SteamBootstrap·SteamLobby는 하나씩만 있다.
@@ -461,8 +461,17 @@
   - 메모: 구현 방향(AI 가정, 2026-12-01 승인): 인게임 씬을 NGO Additive로 불러오고 LobbyScene은 화면(카메라·조명·캔버스 등)만 끈다. 대기방 복귀는 인게임 씬 언로드다. LobbyScene을 다시 불러오면 NGO가 NetworkManager 중복을 스스로 지우지 않아 이 방식을 쓴다. 원래 기준의 'Single 모드 로드로 `SteamLobby`가 파괴된다(PR #5 리뷰)'는 이 방식으로 없앤다.
   - 메모: 완료 기준은 2026-12-01 사용자가 승인했다(D-027). 원래 기준: 클리어 후 대기방 복귀·기록 초기화, 게스트 종료 시 호스트 대기방, 호스트 종료 시 게스트 메인 메뉴, 화면 구성은 O-08, LobbyScene 언로드 뒤 로비 상태·연결 종료 처리 유지.
   - 선행: S-402, S-601
-  - 상태: 보고됨
-  - 결과: (2026-12-01 보고) `SteamLobby.StartGame`이 인게임 씬을 NGO Additive로 불러오고, LobbyScene의 새 `InGameSceneFlow`(SteamLobby 오브젝트)가 인게임 동안 카메라·조명·볼륨·LobbyCanvas만 끄고 활성 씬을 인게임으로 둔다. 순수 C# `StageScreenRules`(게임 오버·클리어 화면 R·Esc 처리와 문구)·`LobbyReturnRules`(3초 복귀, 끊김 팝업 선택, 대기방·방 만들기 화면 선택, 불러오는 중 끊김 판정). `StageController.RequestReturnToRoom`·`ReturnToRoomRequested`(호스트만, 고른 뒤 R·Esc 무시), `LobbyPlayer.ClearReadyOnServer`, `UI_LobbyCanvas`가 켜질 때 로비 상태로 화면을 고르고 슬롯을 다시 채움(S-706), 팝업 `LobbyFailure.OtherPlayerLeft`·`HostConnectionLost`·`ConnectionLost`. 흐름: Esc → 준비 해제 → NGO로 인게임 씬 언로드, 끊김 → 3초 뒤 언로드(호스트 NGO, 게스트 로컬) → 화면 복귀·팝업, 내리기 실패는 1초 뒤 재시도, 내리기 시작할 때 인게임 오브젝트를 먼저 끔. 인게임 씬 Player1·Player2의 쓰지 않던 NetworkObject 제거. 자동 테스트 `rounds`·`return-room`·`STATE room`, 끊기면 `STEP returned` 뒤 종료하지 않음. EditMode 489/489, PlayMode 71/71. 코드 리뷰(high) 1차 important 4·nit 3 반영, pre_existing 1(마지막 시도 클리어 확정 중 끊김이 PASS), 재리뷰 important 2·nit 1 반영, important 1(인게임 중 새 참가 시 씬 동기화 꼬임, 범위 밖)·nit 1(팝업이 인게임 위에 남음, 사실 아님) 미수정. 2PC(A 호스트·B 게스트, `Build/S-702/Dev` r3): `return-room` STATE 82줄 일치·양쪽 DONE PASS·예외 0, 게스트 창 닫기 → A 약 3.0초 뒤 대기방·팝업·게스트 슬롯 빔·호스트 준비 꺼짐(사용자 확인), 같은 방 재참가 → 둘 다 준비·시작 → 인게임, 호스트 창 닫기 → B 약 3.1초 뒤 메인 메뉴·`Lost connection to the host.`·로비 떠남, 팝업 OK 뒤 Create Room으로 대기방 열림. 2PC에서 찾아 고친 것: 씬을 내리는 동안 카메라·라벨 NRE(r2), 호스트가 먼저 내리며 보낸 플레이어 NetworkObject 디스폰으로 게스트 NRE(r3).
+  - 상태: 완료
+  - 결과: (2026-12-01 보고) `SteamLobby.StartGame`이 인게임 씬을 NGO Additive로 불러오고, LobbyScene의 새 `InGameSceneFlow`(SteamLobby 오브젝트)가 인게임 동안 카메라·조명·볼륨·LobbyCanvas만 끄고 활성 씬을 인게임으로 둔다. 순수 C# `StageScreenRules`(게임 오버·클리어 화면 R·Esc 처리와 문구)·`LobbyReturnRules`(3초 복귀, 끊김 팝업 선택, 대기방·방 만들기 화면 선택, 불러오는 중 끊김 판정). `StageController.RequestReturnToRoom`·`ReturnToRoomRequested`(호스트만, 고른 뒤 R·Esc 무시), `LobbyPlayer.ClearReadyOnServer`, `UI_LobbyCanvas`가 켜질 때 로비 상태로 화면을 고르고 슬롯을 다시 채움(S-706), 팝업 `LobbyFailure.OtherPlayerLeft`·`HostConnectionLost`·`ConnectionLost`. 흐름: Esc → 준비 해제 → NGO로 인게임 씬 언로드, 끊김 → 3초 뒤 언로드(호스트 NGO, 게스트 로컬) → 화면 복귀·팝업, 내리기 실패는 1초 뒤 재시도, 내리기 시작할 때 인게임 오브젝트를 먼저 끔. 인게임 씬 Player1·Player2의 쓰지 않던 NetworkObject 제거. 자동 테스트 `rounds`·`return-room`·`STATE room`, 끊기면 `STEP returned` 뒤 종료하지 않음. EditMode 489/489, PlayMode 71/71. 코드 리뷰(high) 1차 important 4·nit 3 반영, pre_existing 1(마지막 시도 클리어 확정 중 끊김이 PASS), 재리뷰 important 2·nit 1 반영, important 1(인게임 중 새 참가 시 씬 동기화 꼬임, 범위 밖)·nit 1(팝업이 인게임 위에 남음, 사실 아님) 미수정. 2PC(A 호스트·B 게스트, `Build/S-702/Dev` r3): `return-room` STATE 82줄 일치·양쪽 DONE PASS·예외 0, 게스트 창 닫기 → A 약 3.0초 뒤 대기방·팝업·게스트 슬롯 빔·호스트 준비 꺼짐(사용자 확인), 같은 방 재참가 → 둘 다 준비·시작 → 인게임, 호스트 창 닫기 → B 약 3.1초 뒤 메인 메뉴·`Lost connection to the host.`·로비 떠남, 팝업 OK 뒤 Create Room으로 대기방 열림. 2PC에서 찾아 고친 것: 씬을 내리는 동안 카메라·라벨 NRE(r2), 호스트가 먼저 내리며 보낸 플레이어 NetworkObject 디스폰으로 게스트 NRE(r3). 검증하지 못한 것: 2PC의 게임 오버 화면 Esc, 불러오는 중 끊김, 호스트 자기 네트워크 끊김, 강제 종료 10초 감지, Esc 복귀 직후 슬롯 화면(로그로만 확인), B 자기 아바타 `?`(원인 미확인, 범위 밖). 사용자 결정: 리뷰 미수정 2건을 S-707·S-802 `후보`로 추가. 2026-12-01 사용자 승인. PR #44로 squash 병합. 임시 빌드 `Build/S-702` 삭제.
+
+- [ ] S-707 인게임 중 새 참가 막기
+  - 기획 근거: §6 대기방과 스테이지 시작, §6 연결 종료
+  - 완료 기준(초안, 승인 필요): 인게임 동안에는 새 클라이언트가 호스트에 접속하지 못한다(NGO 연결 승인 거절 또는 Steam 로비 참가 불가). 거절된 쪽은 메인 메뉴에서 원인을 알리는 팝업을 본다. 대기방으로 돌아오면 다시 참가할 수 있다.
+  - 테스트: (착수 전에 정함)
+  - 메모: S-702 재리뷰에서 나온 문제(S-702에서는 범위 밖). 게스트가 인게임 중 끊긴 뒤 3초·감지 지연(D-025) 사이에 친구가 Steam 로비로 참가하면, NGO가 호스트의 활성 씬(InGameScene)으로 Single 동기화해 참가자의 LobbyScene·SteamLobby가 파괴되고 그 LobbyPlayer가 인게임 씬에 생겨 내릴 때 함께 사라진다. Single 모드였던 S-702 전에도 같은 문제가 있었다. 착수 순서의 위치는 완료 기준을 승인할 때 정한다.
+  - 선행: S-702
+  - 상태: 후보
+  - 결과: —
 
 - [ ] S-703 두 PC Steam 전체 흐름 검증 (온라인 완료) `[수동]`
   - 기획 근거: §6 연결 종료, §9 MVP에서 확인할 기준
@@ -489,15 +498,15 @@
   - 상태: 후보
   - 결과: —
 
-- [ ] S-706 대기방 패널을 다시 켤 때 슬롯 다시 채우기
+- [x] S-706 대기방 패널을 다시 켤 때 슬롯 다시 채우기
   - 기획 근거: §6 대기방과 스테이지 시작, §6 게임 오버와 클리어
   - 완료 기준(초안, 승인 필요): 로비에 남아 있는 동안 대기방 패널을 껐다 켜면 슬롯이 접속 중인 플레이어의 이름·아바타·준비 상태로 다시 채워진다.
   - 테스트: (착수 전에 정함)
   - 메모: S-701 코드 리뷰에서 나온 기존 문제. `UI_PlayerSlot.OnDisable`이 슬롯을 비우지만 다시 켤 때는 `ActiveWaitingRoomPanel`(로비 준비 이벤트)만 다시 채운다. 지금 흐름에서는 생기지 않고, S-702의 인게임 → 대기방 복귀에서 생길 수 있다. 착수 순서의 위치는 완료 기준을 승인할 때 정한다(S-702와 합칠 수도 있다).
   - 메모: S-702에 합쳤다(D-027, 2026-12-01). 완료 기준은 S-702 완료 기준 6이다. S-702를 병합할 때 함께 `완료`로 바꾼다.
   - 선행: S-701
-  - 상태: 후보
-  - 결과: —
+  - 상태: 완료
+  - 결과: S-702(PR #44)에 합쳐 완료. `UI_LobbyCanvas`가 켜질 때 로비 상태로 화면을 고르고 대기방이면 접속 중인 플레이어로 슬롯을 다시 채운다.
 
 ## M8. 테스트 도구
 
@@ -520,3 +529,12 @@
   - 선행: S-401, S-403, S-701
   - 상태: 완료
   - 결과: (2026-12-01 보고) 순수 C# `AutoTestArgs`(인자 해석, 개발 빌드만, 이름 대소문자·값·중복·시나리오 경로 검사)·`AutoTestPeerFinder`(친구 프로필 이름 정확히 한 명)·`AutoTestScenario`(JSON 해석·검증, 호스트 Player1·게스트 Player2 입력 분리)·`AutoTestStepTimer`(단계 시간 제한)·`AutoTestLogComparer`(STATE 줄 비교, DONE 결과). `AutoTestRunner`가 실행 인자로 켜져 기존 `SteamLobby` 진입점(방 만들기·`SendInvite`·`JoinLobby`·준비·`StartGame`)으로 진행하고, 게스트는 친구 게임 정보의 로비에서 호스트 Steam ID 로비 데이터가 보이면 참가한다. 단계마다 `[AUTOTEST]` 줄, 시간 초과·로비 실패·처리하지 못한 예외는 `DONE FAIL`, 끝나면 3초 뒤 종료. `SteamLobby`에 `CurrentLobbyId`·`JoinLobby`·`SendInvite`(public)·`HOST_STEAM_ID_KEY`(public), `CoopController`에 `Player1Lane`·`Player2Lane`. 개발 빌드는 루트 `AutoTest/*.json`을 exe 옆으로 복사(`AutoTestBuildCopy`), 기본 시나리오 `connect`. 절차 문서 `Docs/TwoPC_AutoTest.md`. EditMode 346/346, PlayMode 51/51. 코드 리뷰(high) 1차 important 2(게스트가 호스트 로비 데이터 전에 참가, 친구 이름 늦게 도착)·nit 5, 재리뷰 important 2(Steam 멤버 수 경쟁, 예외 시 DONE 없음)·nit 5 중 important 전부와 범위 안 nit 반영, `JoinLobby` busy 경고는 먼저 시작된 참가 경로가 실패를 알리므로 미수정. [수동] 통과(2026-12-01, `Build/S-801/Dev` 개발 빌드): 1회차는 사람이 지켜보며 A host·B guest를 클릭 없이 로비 생성·참가·준비·인게임 진입·양쪽 `DONE PASS`·자동 종료, 비교기 `STATE 3줄 일치`(첫 시도는 B 명령에 `-autotestRole`이 빠져 `WARN`만 남고 자동 모드가 꺼짐, B 세션이 로그로 원인 확인). 2회차는 두 Claude 세션이 메시지(`RUN`·`STARTED`·`RESULT`)로 사람 없이 같은 흐름 통과, 비교기 `STATE 3줄 일치`. 인자 없이 실행하면 A·B 모두 기존 화면이고 `[AUTOTEST]` 줄 0개. 사용자 결정: 새 문서를 AGENTS.md 문서 체계 표에 추가, B 세션이 제안한 '인자 뒤에 남는 값 경고'는 하지 않음. 2026-12-01 사용자 승인. PR #38로 squash 병합. 임시 빌드 `Build/S-801` 삭제.
+
+- [ ] S-802 자동 테스트: 마지막 시도 중 끊김을 PASS로 끝내지 않기
+  - 기획 근거: §6 연결 종료 (테스트 도구, 게임 규칙은 바꾸지 않음)
+  - 완료 기준(초안, 승인 필요): 마지막 판의 마지막 시도가 클리어 확정(`Clearing`) 뒤 연결이 끊겨 바로 `Cleared`가 되어도, 자동 테스트는 `DONE PASS`가 아니라 끊김 경로(`STEP returned` 뒤 `DONE FAIL disconnected`, 종료하지 않음)로 끝난다. 끊기지 않은 정상 클리어는 지금처럼 `DONE PASS`다.
+  - 테스트: (착수 전에 정함)
+  - 메모: S-702 코드 리뷰에서 나온 기존 문제(pre_existing). `StageController.OnPeerDisconnected`가 `Clearing`이면 바로 `Cleared`로 확정해 `play` 단계의 완료 조건이 먼저 참이 되므로 `inGameFailure` 확인을 건너뛴다. 마지막 판이 아니면 S-702에서 복귀 전 끊김 확인을 넣어 끊김 경로로 끝난다. 착수 순서의 위치는 완료 기준을 승인할 때 정한다.
+  - 선행: S-801, S-702
+  - 상태: 후보
+  - 결과: —
