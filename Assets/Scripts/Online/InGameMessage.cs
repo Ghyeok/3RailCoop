@@ -1,7 +1,7 @@
 using System;
 using Unity.Netcode;
 
-/// <summary>인게임 동기화 메시지 종류 (S-402). 게스트→호스트: Ping·ClockReady·Input, 호스트→게스트: Pong·StartAttempt·Lanes·Stage.</summary>
+/// <summary>인게임 동기화 메시지 종류 (S-402). 게스트→호스트: Ping·ClockReady·Input, 호스트→게스트: Pong·StartAttempt·Lanes·Stage·Record(S-601).</summary>
 public enum InGameMessageType : byte
 {
     Ping = 1,
@@ -10,7 +10,8 @@ public enum InGameMessageType : byte
     Input = 4,
     StartAttempt = 5,
     Lanes = 6,
-    Stage = 7
+    Stage = 7,
+    Record = 8
 }
 
 /// <summary>
@@ -21,7 +22,7 @@ public readonly struct InGameMessage
 {
     public readonly InGameMessageType Type;
 
-    /// <summary>시도 번호(1부터). Input·StartAttempt·Lanes·Stage에 쓴다.</summary>
+    /// <summary>시도 번호(1부터). Input·StartAttempt·Lanes·Stage·Record에 쓴다.</summary>
     public readonly int Attempt;
 
     /// <summary>Ping·Pong: 게스트가 핑을 보낸 게스트 시각. Input: 누른 시각. StartAttempt: 출발 시각. Lanes·Stage: 판정 시각.</summary>
@@ -45,9 +46,12 @@ public readonly struct InGameMessage
     public readonly LaneSnapshot Lanes;
     public readonly StageSyncKind Stage;
 
+    /// <summary>Record: 호스트가 판정한 사망·암살 횟수 (S-601).</summary>
+    public readonly KillDeathSnapshot Record;
+
     private InGameMessage(InGameMessageType type, int attempt = 0, double time = 0, double hostTime = 0, int seed = 0,
         ObstacleSpawner.PatternOrder patternOrder = ObstacleSpawner.PatternOrder.Fixed, int move = 0, bool split = false,
-        LaneSnapshot lanes = default, StageSyncKind stage = default)
+        LaneSnapshot lanes = default, StageSyncKind stage = default, KillDeathSnapshot record = default)
     {
         Type = type;
         Attempt = attempt;
@@ -59,6 +63,7 @@ public readonly struct InGameMessage
         Split = split;
         Lanes = lanes;
         Stage = stage;
+        Record = record;
     }
 
     public static InGameMessage Ping(double guestSentTime) => new InGameMessage(InGameMessageType.Ping, time: guestSentTime);
@@ -79,6 +84,9 @@ public readonly struct InGameMessage
 
     public static InGameMessage StageState(int attempt, StageSyncKind stage, double time) =>
         new InGameMessage(InGameMessageType.Stage, attempt, time, stage: stage);
+
+    public static InGameMessage RecordState(int attempt, KillDeathSnapshot record) =>
+        new InGameMessage(InGameMessageType.Record, attempt, record: record);
 }
 
 /// <summary>
@@ -132,6 +140,14 @@ public static class InGameMessageCodec
                 writer.WriteValueSafe(message.Attempt);
                 writer.WriteValueSafe((byte)message.Stage);
                 writer.WriteValueSafe(message.Time);
+                break;
+            case InGameMessageType.Record:
+                writer.WriteValueSafe(message.Attempt);
+                KillDeathSnapshot record = message.Record;
+                writer.WriteValueSafe(record.Player1Deaths);
+                writer.WriteValueSafe(record.Player1Kills);
+                writer.WriteValueSafe(record.Player2Deaths);
+                writer.WriteValueSafe(record.Player2Kills);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(message), message.Type, "알 수 없는 인게임 메시지 종류입니다.");
@@ -207,6 +223,17 @@ public static class InGameMessageCodec
                     reader.ReadValueSafe(out double time);
                     if (!Enum.IsDefined(typeof(StageSyncKind), stage)) return false;
                     message = InGameMessage.StageState(attempt, (StageSyncKind)stage, time);
+                    return true;
+                }
+                case InGameMessageType.Record:
+                {
+                    reader.ReadValueSafe(out int attempt);
+                    reader.ReadValueSafe(out int deaths1);
+                    reader.ReadValueSafe(out int kills1);
+                    reader.ReadValueSafe(out int deaths2);
+                    reader.ReadValueSafe(out int kills2);
+                    if (deaths1 < 0 || kills1 < 0 || deaths2 < 0 || kills2 < 0) return false;
+                    message = InGameMessage.RecordState(attempt, new KillDeathSnapshot(deaths1, kills1, deaths2, kills2));
                     return true;
                 }
                 default:

@@ -377,8 +377,8 @@
     - [수동] `Docs/TwoPC_AutoTest.md` 절차(A 데스크톱 host, B 노트북 guest, 개발 빌드): `record` 실행 → 양쪽 `DONE PASS`, 비교기 `STATE` 일치. AI가 로그로 기대 기록 순서(①~④)를 확인하고, A·B 화면 캡처로 상단 기록과 진행 바가 같은지 본다.
   - 메모: 착수 전 점검(2026-12-01)에서 사용자가 진행 바는 각자 계산을 유지하고, 기록은 시도별 입력 `record` 시나리오로 2PC 검증하기로 정했다(D-026). 같은 충돌의 두 번째 사망은 호스트가 게임 오버를 알린 뒤에 기록되므로 기록은 스테이지 상태와 따로 보낸다.
   - 선행: S-402, S-602
-  - 상태: 대기
-  - 결과: —
+  - 상태: 보고됨
+  - 결과: (2026-12-01 보고) `KillDeathRecord.Snapshot`·`Apply`와 `KillDeathSnapshot`, 인게임 메시지 `Record`(시도 번호와 사망·암살 4개 값, 음수 거부). `StageController`: 호스트는 사망을 기록할 때마다 `RecordJudged`, 게스트는 `ApplyHostRecord`로 지금 시도의 기록만 표시. `InGameNetwork`: 호스트가 시도 시작(출발 알림 뒤)과 사망마다 기록을 보내고 게스트가 받아 표시, `RecordSynced`. 자동 테스트: 시나리오 입력 `attempt` 필드(`InputsFor(role, attempt)`), `STATE record` 줄, STEP `inputs=`를 시도별 개수로, 고정 순서 시나리오 `record`(4회). 진행 바 코드는 바꾸지 않음(D-026). EditMode 437/437, PlayMode 65/65. 코드 리뷰(high) important 0, nit 4: `record.json` 커밋 포함·무관한 폰트/ProjectSettings 제외·STEP 입력 수 시도별 표시 반영, 게스트 기록의 시도 확인을 `InGameNetwork.Attempt` 대신 `StageController`의 시도 수로 하는 점은 미수정(PlayMode로 확인 가능, 두 값은 컴포넌트가 꺼졌거나 끊긴 때만 어긋나고 그때는 기록도 거부). [수동] 2PC(A 데스크톱 host·B 노트북 guest, `Build/S-601/Dev`) `record`: 양쪽 `DONE PASS`, 비교기 STATE 70줄 일치. 기록 ① `n=1 p1=0/1 p2=1/0`(1P 분리 15.660 → 2P 사망, 게임 오버 15.832) ② `n=2 p1=1/1 p2=1/1`(2P 분리 23.160 → 1P 사망 23.335) ③ `n=3` 기록 유지로 클리어(확정 44.903, 화면 45.703) ④ `n=4 p1=0/0 p2=0/0` → `p1=1/0 p2=0/0` → 게임 오버 → `p1=1/0 p2=1/0`(합체 충돌). A·B 화면의 상단 기록과 진행 바(약 35%·52%·클리어 가득·52%)가 같았다(B는 B 세션 판독, A 클리어 화면은 자동 재시도 뒤에 찍혀 놓침). 왕복 약 31~33ms, 게스트 입력 18개 모두 제때(누른 뒤 8~36ms 도착). 가정: 기록 값은 int 4개, 호스트의 분리·사망 시각은 기존처럼 `Time.time`.
 
 - [x] S-602 사망·암살 기록과 인게임 UI (로컬)
   - 기획 근거: §4 사망과 암살 기록, §6 인게임 UI

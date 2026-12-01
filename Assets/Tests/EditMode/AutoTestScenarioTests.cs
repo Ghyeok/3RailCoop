@@ -67,6 +67,28 @@ public class AutoTestScenarioTests
     }
 
     [Test]
+    public void InputAttempt_LimitsInputToThatAttempt()
+    {
+        // S-601: attempt를 준 입력은 그 시도에만, 생략한 입력은 모든 시도에 넣는다.
+        string json = "{ \"name\": \"record\", \"attempts\": 3, \"inputs\": [" +
+            "{ \"time\": 1.0, \"player\": 1, \"input\": \"Right\" }," +
+            "{ \"time\": 2.0, \"player\": 1, \"input\": \"Split\", \"attempt\": 2 }," +
+            "{ \"time\": 3.0, \"player\": 2, \"input\": \"Left\", \"attempt\": 3 }" +
+            "] }";
+        Assert.IsTrue(AutoTestScenario.TryParse(json, out AutoTestScenario scenario, out string error), error);
+
+        Assert.IsNull(scenario.Inputs[0].Attempt);
+        Assert.AreEqual(2, scenario.Inputs[1].Attempt);
+        Assert.AreEqual(3, scenario.Inputs[2].Attempt);
+        CollectionAssert.AreEqual(new[] { 1.0f }, scenario.InputsFor(AutoTestRole.Host, 1).Select(input => input.Time).ToArray());
+        CollectionAssert.AreEqual(new[] { 1.0f, 2.0f }, scenario.InputsFor(AutoTestRole.Host, 2).Select(input => input.Time).ToArray());
+        CollectionAssert.AreEqual(new[] { 1.0f }, scenario.InputsFor(AutoTestRole.Host, 3).Select(input => input.Time).ToArray());
+        CollectionAssert.IsEmpty(scenario.InputsFor(AutoTestRole.Guest, 2));
+        CollectionAssert.AreEqual(new[] { 3.0f }, scenario.InputsFor(AutoTestRole.Guest, 3).Select(input => input.Time).ToArray());
+        Assert.AreEqual(2, scenario.InputsFor(AutoTestRole.Host).Count, "시도와 관계없이 맡은 입력 전부");
+    }
+
+    [Test]
     public void NoInputs_Valid()
     {
         Assert.IsTrue(AutoTestScenario.TryParse("{ \"name\": \"connect\" }", out AutoTestScenario scenario, out string error), error);
@@ -121,6 +143,9 @@ public class AutoTestScenarioTests
     [TestCase("{ \"name\": \"x\", \"patternOrder\": \"Random\" }", "patternOrder=Random")]
     [TestCase("{ \"name\": \"x\", \"patternOrder\": \"shuffle\" }", "patternOrder=shuffle")]
     [TestCase("{ \"name\": \"x\", \"seed\": 3000000000 }", "seed=3000000000")]
+    [TestCase("{ \"name\": \"x\", \"attempts\": 2, \"inputs\": [ { \"time\": 1, \"player\": 1, \"input\": \"Left\", \"attempt\": 3 } ] }", "input[0] attempt=3")]
+    [TestCase("{ \"name\": \"x\", \"inputs\": [ { \"time\": 1, \"player\": 1, \"input\": \"Left\", \"attempt\": 0 } ] }", "input[0] attempt=0")]
+    [TestCase("{ \"name\": \"x\", \"attempts\": 11, \"inputs\": [ { \"time\": 1, \"player\": 1, \"input\": \"Left\", \"attempt\": 11 } ] }", "attempts=11")]
     public void InvalidScenario_Rejected(string json, string expectedError)
     {
         Assert.IsFalse(AutoTestScenario.TryParse(json, out AutoTestScenario scenario, out string error));

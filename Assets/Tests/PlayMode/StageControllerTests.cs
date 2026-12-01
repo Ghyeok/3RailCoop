@@ -367,6 +367,85 @@ public class StageControllerTests
     }
 
     [UnityTest]
+    public IEnumerator Guest_ShowsHostRecord_IgnoresOtherAttemptAndOwnCollision()
+    {
+        // S-601: 게스트는 호스트가 보낸 사망·암살 횟수를 그대로 표시하고, 지금 시도의 기록이 아니면 버린다.
+        StageController stage = CreateStage(1000f);
+        (TMP_Text p1Text, TMP_Text p2Text) = CreateRecordTexts(stage);
+        coop.AttachNetwork(null, OnlineRole.Guest);
+        stage.AttachNetwork(null, OnlineRole.Guest);
+        yield return null;
+
+        Assert.IsFalse(stage.ApplyHostRecord(1, new KillDeathSnapshot(1, 1, 1, 1)), "첫 시도를 시작하기 전");
+        stage.BeginOnlineAttempt(Time.time + 0.1, 1, ObstacleSpawner.PatternOrder.Fixed);
+
+        Assert.IsTrue(stage.ApplyHostRecord(1, new KillDeathSnapshot(2, 1, 3, 4)));
+        Assert.AreEqual("P1 Deaths 2 / Kills 1", p1Text.text);
+        Assert.AreEqual("P2 Deaths 3 / Kills 4", p2Text.text);
+
+        Assert.IsFalse(stage.ApplyHostRecord(2, new KillDeathSnapshot(9, 9, 9, 9)), "다음 시도의 기록");
+        Assert.IsFalse(stage.ApplyHostRecord(0, new KillDeathSnapshot(9, 9, 9, 9)), "이전 시도의 기록");
+        Assert.AreEqual("P1 Deaths 2 / Kills 1", p1Text.text);
+        Assert.AreEqual("P2 Deaths 3 / Kills 4", p2Text.text);
+
+        typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player2.GetComponent<PlayerHitbox>() });
+        Assert.AreEqual(new KillDeathSnapshot(2, 1, 3, 4), stage.Record.Snapshot(), "게스트 화면의 충돌은 기록하지 않는다");
+
+        // 호스트의 재시도: 두 번째 시도의 기록을 받는다.
+        stage.ApplyHostStage(StageSyncKind.GameOver, Time.time);
+        stage.BeginOnlineAttempt(Time.time + 0.1, 2, ObstacleSpawner.PatternOrder.Fixed);
+        Assert.IsTrue(stage.ApplyHostRecord(2, new KillDeathSnapshot(3, 1, 3, 4)));
+        Assert.AreEqual("P1 Deaths 3 / Kills 1", p1Text.text);
+    }
+
+    [UnityTest]
+    public IEnumerator Host_ReportsRecordForEachDeath_IgnoresHostRecord()
+    {
+        // S-601: 호스트는 사망을 기록할 때마다 횟수를 알린다. 같은 충돌의 두 번째 사망은 게임 오버를 알린 뒤에 온다.
+        StageController stage = CreateStage(1000f);
+        coop.AttachNetwork(null, OnlineRole.Host);
+        stage.AttachNetwork(null, OnlineRole.Host);
+        var events = new List<string>();
+        var records = new List<KillDeathSnapshot>();
+        stage.StageJudged += (kind, time) => events.Add(kind.ToString());
+        stage.RecordJudged += record =>
+        {
+            events.Add("Record");
+            records.Add(record);
+        };
+
+        double start = Time.time + 0.1;
+        stage.BeginOnlineAttempt(start, 1, ObstacleSpawner.PatternOrder.Fixed);
+        yield return new WaitUntil(() => Time.time > start + 0.05);
+
+        Assert.IsFalse(stage.ApplyHostRecord(1, new KillDeathSnapshot(5, 5, 5, 5)), "호스트는 받은 기록을 쓰지 않는다");
+
+        MethodInfo hit = typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS);
+        hit.Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
+        hit.Invoke(stage, new object[] { player2.GetComponent<PlayerHitbox>() });
+
+        CollectionAssert.AreEqual(new[] { "Record", "GameOver", "Record" }, events);
+        CollectionAssert.AreEqual(new[] { new KillDeathSnapshot(1, 0, 0, 0), new KillDeathSnapshot(1, 0, 1, 0) }, records);
+    }
+
+    [UnityTest]
+    public IEnumerator Local_DoesNotReportRecord_IgnoresHostRecord()
+    {
+        StageController stage = CreateStage(1000f);
+        (TMP_Text p1Text, _) = CreateRecordTexts(stage);
+        var records = new List<KillDeathSnapshot>();
+        stage.RecordJudged += records.Add;
+        yield return null;
+
+        typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
+
+        Assert.AreEqual(1, stage.Record.GetDeaths(0));
+        CollectionAssert.IsEmpty(records, "로컬은 기록을 보내지 않는다");
+        Assert.IsFalse(stage.ApplyHostRecord(0, new KillDeathSnapshot(5, 5, 5, 5)));
+        Assert.AreEqual("P1 Deaths 1 / Kills 0", p1Text.text);
+    }
+
+    [UnityTest]
     public IEnumerator FirstOnlineAttempt_RestartsRunThatEndedBeforeStart()
     {
         // 출발 전에 상태가 바뀌었어도 첫 시도는 처음 상태에서 시작한다 (S-402 리뷰).
@@ -544,6 +623,19 @@ public class StageControllerTests
         TMP_Text message = messageObject.AddComponent<TextMeshPro>();
         SetStageField(stage, "messageText", message);
         return message;
+    }
+
+    private (TMP_Text Player1, TMP_Text Player2) CreateRecordTexts(StageController stage)
+    {
+        var player1Object = new GameObject("TestPlayer1RecordText");
+        var player2Object = new GameObject("TestPlayer2RecordText");
+        created.Add(player1Object);
+        created.Add(player2Object);
+        TMP_Text player1Text = player1Object.AddComponent<TextMeshPro>();
+        TMP_Text player2Text = player2Object.AddComponent<TextMeshPro>();
+        SetStageField(stage, "player1RecordText", player1Text);
+        SetStageField(stage, "player2RecordText", player2Text);
+        return (player1Text, player2Text);
     }
 
     private RectTransform CreateProgressFill()

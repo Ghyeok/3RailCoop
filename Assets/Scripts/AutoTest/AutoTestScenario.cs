@@ -3,25 +3,30 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-/// <summary>시나리오의 입력 한 개. 시각은 인게임 시작부터 초 단위다 (S-801).</summary>
+/// <summary>시나리오의 입력 한 개. 시각은 시도 출발 시각부터 초 단위다 (S-801).</summary>
 public readonly struct AutoTestInput
 {
     public readonly float Time;
     public readonly CoopInput Input;
 
-    public AutoTestInput(float time, CoopInput input)
+    /// <summary>이 입력을 넣을 시도 번호(1부터). null이면 모든 시도에 넣는다 (S-601).</summary>
+    public readonly int? Attempt;
+
+    public AutoTestInput(float time, CoopInput input, int? attempt = null)
     {
         Time = time;
         Input = input;
+        Attempt = attempt;
     }
 }
 
 /// <summary>
 /// 자동 테스트 시나리오(JSON)를 읽고 검증해 역할별 입력 시각표로 나눈다 (S-801).
-/// 형식: { "name": "connect", "inputs": [ { "time": 1.5, "player": 1, "input": "Right" } ], "attempts": 1, "patternOrder": "random", "seed": 77 }.
+/// 형식: { "name": "connect", "inputs": [ { "time": 1.5, "player": 1, "input": "Right", "attempt": 2 } ], "attempts": 2, "patternOrder": "random", "seed": 77 }.
 /// player는 1·2, input은 Left·Right·Split이고, 시각은 시도마다 출발 시각부터 초 단위다. 호스트는 Player1, 게스트는 Player2 입력만 넣는다.
 /// attempts(기본 1)는 게임 오버·클리어 뒤 호스트가 자동으로 재시도해 진행할 시도 수, patternOrder(fixed·random)와 seed는
 /// 호스트의 패턴 순서와 첫 시도 시드(이후 시도는 1씩 더함)다. 둘 다 생략하면 씬 설정과 무작위 시드를 쓴다 (S-402).
+/// 입력의 attempt(1부터 attempts까지)를 주면 그 시도에만 넣고, 생략하면 모든 시도에 넣는다 (S-601).
 /// </summary>
 public sealed class AutoTestScenario
 {
@@ -29,6 +34,9 @@ public sealed class AutoTestScenario
 
     // JSON에 seed가 없다는 뜻. JsonUtility는 없는 필드에 필드 초기값을 남긴다.
     private const long NO_SEED = long.MinValue;
+
+    // 입력에 attempt가 없다는 뜻(모든 시도에 넣는다).
+    private const int NO_ATTEMPT = int.MinValue;
 
     private readonly List<AutoTestInput> inputs;
 
@@ -61,11 +69,18 @@ public sealed class AutoTestScenario
         return role == AutoTestRole.Host ? 1 : 2;
     }
 
-    /// <summary>역할이 맡은 플레이어의 입력만 시각 순서로 준다.</summary>
+    /// <summary>역할이 맡은 플레이어의 입력만 시각 순서로 준다. 시도를 지정한 입력도 모두 포함한다.</summary>
     public IReadOnlyList<AutoTestInput> InputsFor(AutoTestRole role)
     {
         int playerIndex = PlayerOf(role) - 1;
         return inputs.Where(input => input.Input.Player == playerIndex).ToList();
+    }
+
+    /// <summary>역할이 맡은 플레이어가 그 시도에 넣을 입력(시도를 지정하지 않은 입력과 그 시도로 지정한 입력)을 시각 순서로 준다 (S-601).</summary>
+    public IReadOnlyList<AutoTestInput> InputsFor(AutoTestRole role, int attempt)
+    {
+        int playerIndex = PlayerOf(role) - 1;
+        return inputs.Where(input => input.Input.Player == playerIndex && (input.Attempt == null || input.Attempt == attempt)).ToList();
     }
 
     public static bool TryParse(string json, out AutoTestScenario scenario, out string error)
@@ -94,23 +109,24 @@ public sealed class AutoTestScenario
             return false;
         }
 
+        // 입력의 시도 번호를 attempts로 검사하므로 먼저 확인한다.
+        if (data.attempts < 1 || data.attempts > MAX_ATTEMPTS)
+        {
+            error = $"attempts={data.attempts}";
+            return false;
+        }
+
         var parsed = new List<AutoTestInput>();
         InputData[] items = data.inputs ?? Array.Empty<InputData>();
         for (int i = 0; i < items.Length; i++)
         {
-            if (!TryParseInput(items[i], out AutoTestInput input, out string reason))
+            if (!TryParseInput(items[i], data.attempts, out AutoTestInput input, out string reason))
             {
                 error = $"input[{i}] {reason}";
                 return false;
             }
 
             parsed.Add(input);
-        }
-
-        if (data.attempts < 1 || data.attempts > MAX_ATTEMPTS)
-        {
-            error = $"attempts={data.attempts}";
-            return false;
         }
 
         ObstacleSpawner.PatternOrder? patternOrder;
@@ -148,7 +164,7 @@ public sealed class AutoTestScenario
         return true;
     }
 
-    private static bool TryParseInput(InputData item, out AutoTestInput input, out string reason)
+    private static bool TryParseInput(InputData item, int attempts, out AutoTestInput input, out string reason)
     {
         input = default;
         if (item == null)
@@ -176,17 +192,29 @@ public sealed class AutoTestScenario
             return false;
         }
 
+        int? attempt = null;
+        if (item.attempt != NO_ATTEMPT)
+        {
+            if (item.attempt < 1 || item.attempt > attempts)
+            {
+                reason = $"attempt={item.attempt}";
+                return false;
+            }
+
+            attempt = item.attempt;
+        }
+
         int playerIndex = item.player - 1;
         switch (item.input)
         {
             case "Left":
-                input = new AutoTestInput(item.time, new CoopInput(playerIndex, -1, false));
+                input = new AutoTestInput(item.time, new CoopInput(playerIndex, -1, false), attempt);
                 break;
             case "Right":
-                input = new AutoTestInput(item.time, new CoopInput(playerIndex, 1, false));
+                input = new AutoTestInput(item.time, new CoopInput(playerIndex, 1, false), attempt);
                 break;
             case "Split":
-                input = new AutoTestInput(item.time, new CoopInput(playerIndex, 0, true));
+                input = new AutoTestInput(item.time, new CoopInput(playerIndex, 0, true), attempt);
                 break;
             default:
                 reason = $"input={item.input}";
@@ -213,5 +241,6 @@ public sealed class AutoTestScenario
         public float time = float.NaN;
         public int player;
         public string input;
+        public int attempt = NO_ATTEMPT;
     }
 }
