@@ -63,10 +63,7 @@ public class InGameSceneFlowTests
         stage.AttachNetwork(null, OnlineRole.Host);
         Assert.IsFalse(stage.RequestReturnToRoom(), "진행 중에는 돌아가지 않는다");
 
-        // 호스트 게임 오버 화면을 만든다.
-        var hitboxes = (PlayerHitbox[])typeof(StageController).GetField("playerHitboxes", MEMBER_FLAGS).GetValue(stage);
-        typeof(StageController).GetMethod("OnHitObstacle", MEMBER_FLAGS).Invoke(stage, new object[] { hitboxes[0] });
-        Assert.AreEqual(StageState.GameOver, stage.State);
+        MakeHostGameOver(stage);
 
         Assert.IsTrue(stage.RequestReturnToRoom());
         Assert.IsFalse(stage.RequestReturnToRoom(), "이미 골랐다");
@@ -78,6 +75,24 @@ public class InGameSceneFlowTests
         Assert.IsFalse(flow.IsInGame);
         Assert.IsTrue(lobbyView.activeSelf, "LobbyScene 화면을 다시 켠다");
         Assert.AreEqual(flowObject.scene, SceneManager.GetActiveScene());
+    }
+
+    [UnityTest]
+    public IEnumerator Return_TurnsOffInGameObjectsBeforeUnloading()
+    {
+        // 씬을 내리는 동안 오브젝트는 여러 프레임에 걸쳐 파괴된다. 남은 카메라·라벨이 이미 파괴된 플레이어를 보지 않도록
+        // 내리기 시작할 때 인게임 오브젝트를 먼저 끈다 (S-702 2PC에서 발견).
+        StageController stage = FindInGame<StageController>();
+        GameObject cameraObject = FindInGame<QuarterViewCameraController>().gameObject;
+        GameObject visualsObject = FindInGame<CoopPlayerVisuals>().gameObject;
+        MakeHostGameOver(stage);
+
+        Assert.IsTrue(stage.RequestReturnToRoom());
+        yield return null;
+
+        Assert.IsTrue(cameraObject == null || !cameraObject.activeInHierarchy, "카메라");
+        Assert.IsTrue(visualsObject == null || !visualsObject.activeInHierarchy, "라벨·합체 표시");
+        yield return WaitUntilUnloaded();
     }
 
     [UnityTest]
@@ -98,6 +113,16 @@ public class InGameSceneFlowTests
         Assert.GreaterOrEqual(elapsed, LobbyReturnRules.DISCONNECT_RETURN_DELAY_SECONDS, "멈춘 화면을 3초 보여 준다");
         Assert.Less(elapsed, LobbyReturnRules.DISCONNECT_RETURN_DELAY_SECONDS + 1.0);
         Assert.IsTrue(lobbyView.activeSelf);
+    }
+
+    /// <summary>호스트 게임 오버 화면을 만든다.</summary>
+    private static void MakeHostGameOver(StageController stage)
+    {
+        FindInGame<CoopController>().AttachNetwork(null, OnlineRole.Host);
+        stage.AttachNetwork(null, OnlineRole.Host);
+        var hitboxes = (PlayerHitbox[])typeof(StageController).GetField("playerHitboxes", MEMBER_FLAGS).GetValue(stage);
+        typeof(StageController).GetMethod("OnHitObstacle", MEMBER_FLAGS).Invoke(stage, new object[] { hitboxes[0] });
+        Assert.AreEqual(StageState.GameOver, stage.State);
     }
 
     private static T FindInGame<T>() where T : Component

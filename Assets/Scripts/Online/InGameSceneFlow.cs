@@ -22,8 +22,10 @@ public class InGameSceneFlow : MonoBehaviour
     [SerializeField] private GameObject[] lobbyViewObjects = new GameObject[0];
 
     private Scene inGameScene;
+    private GameObject[] inGameRoots;
     private StageController stage;
     private InGameNetwork network;
+    private NetworkSceneManager unloadSource;
 
     // 이번 인게임의 복귀 상태. 인게임 씬이 내려가면 모두 처음으로 돌린다.
     private bool returnRequested;
@@ -119,7 +121,9 @@ public class InGameSceneFlow : MonoBehaviour
     private void AttachInGame(Scene scene)
     {
         DetachInGame();
-        foreach (GameObject root in scene.GetRootGameObjects())
+        // 내리기 시작하면 씬이 '불린 상태'가 아니게 되어 루트를 다시 얻을 수 없으므로 미리 둔다.
+        inGameRoots = scene.GetRootGameObjects();
+        foreach (GameObject root in inGameRoots)
         {
             if (stage == null) stage = root.GetComponentInChildren<StageController>(true);
             if (network == null) network = root.GetComponentInChildren<InGameNetwork>(true);
@@ -127,14 +131,45 @@ public class InGameSceneFlow : MonoBehaviour
 
         if (stage != null) stage.ReturnToRoomRequested += OnReturnToRoomRequested;
         if (network != null) network.Disconnected += OnDisconnected;
+
+        // 게스트는 호스트가 보낸 이벤트로 NGO가 씬을 내리므로, 내리기 시작하는 순간을 NGO 이벤트로 받는다.
+        var manager = NetworkManager.Singleton;
+        if (manager != null && manager.IsListening && manager.SceneManager != null)
+        {
+            unloadSource = manager.SceneManager;
+            unloadSource.OnUnload += OnNetworkUnload;
+        }
     }
 
     private void DetachInGame()
     {
         if (stage != null) stage.ReturnToRoomRequested -= OnReturnToRoomRequested;
         if (network != null) network.Disconnected -= OnDisconnected;
+        if (unloadSource != null) unloadSource.OnUnload -= OnNetworkUnload;
         stage = null;
         network = null;
+        unloadSource = null;
+        inGameRoots = null;
+    }
+
+    /// <summary>NGO가 이 PC에서 씬을 내리기 시작했다(호스트의 복귀, 게스트가 받은 복귀).</summary>
+    private void OnNetworkUnload(ulong clientId, string sceneName, AsyncOperation asyncOperation)
+    {
+        if (sceneName == IN_GAME_SCENE) FreezeInGame();
+    }
+
+    /// <summary>
+    /// 인게임 오브젝트를 모두 끈다. 씬을 내리는 동안 오브젝트는 여러 프레임에 걸쳐 파괴되므로, 남은 카메라·라벨 등의
+    /// Update가 이미 파괴된 플레이어를 보지 않게 내리기 시작할 때 먼저 끈다 (S-702 2PC에서 발견).
+    /// </summary>
+    private void FreezeInGame()
+    {
+        if (inGameRoots == null) return;
+
+        foreach (GameObject root in inGameRoots)
+        {
+            if (root != null) root.SetActive(false);
+        }
     }
 
     /// <summary>호스트가 Esc로 복귀를 골랐다. 다음 Update에서 인게임 씬을 내리고, 내리지 못하면 다시 시도한다.</summary>
@@ -181,6 +216,8 @@ public class InGameSceneFlow : MonoBehaviour
             return false;
         }
 
+        // NGO로 내리면 OnUnload에서 이미 껐다. 이 PC에서만 내리는 경우를 위해 여기서도 끈다(파괴는 다음 프레임부터 일어난다).
+        FreezeInGame();
         returning = true;
         Debug.Log(disconnectedAt == null ? "대기방으로 돌아갑니다." : "연결이 끊겨 돌아갑니다.");
         return true;
