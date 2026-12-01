@@ -274,7 +274,7 @@
   - 상태: 후보
   - 결과: —
 
-- [ ] S-403 Steam 자동 실행과 로비 오류 안내
+- [x] S-403 Steam 자동 실행과 로비 오류 안내
   - 기획 근거: §6 대기방과 스테이지 시작
   - 완료 기준:
     1. Steam 클라이언트가 꺼진 상태에서 Create Room을 누르면 게임이 Steam 클라이언트를 실행하고(`steam://`), 기다리는 동안 화면에 Steam 실행 중 상태를 표시한다.
@@ -301,8 +301,9 @@
     - 수동으로 만들 수 없는 실패(로비 생성 요청·응답 실패, NGO 클라이언트 시작 실패, Steam 전송이 NGO 대기 시간 전에 연결 시도를 끊는 경우 등)는 문구 선택 EditMode 테스트와 코드로만 확인한다.
   - 메모: 개발 빌드(앱 ID 480, `steam_appid.txt`)에서는 `SteamAPI.RestartAppIfNecessary`가 동작하지 않아 `steam://` 실행을 쓴다. 출시용 처리는 별도 항목. 팝업 세부 모양은 O-08 결정 전까지 최소 형태로 둔다. Steam이 초기화됐지만 로그인되지 않았으면 5초 기다린 뒤 오프라인으로 알린다(D-023). `Timeout` 빌드의 임시 인자 코드는 수동 검증을 시작할 때 최신 코드에 넣어 빌드하고 되돌린다.
   - 선행: S-401
-  - 상태: 수동 대기
+  - 상태: 완료
   - 결과: (2026-11-30 자동 부분 병합) 순수 C# `SteamStartupWait`(Create Room 결정, Steam 실행 대기 30초·로그인 대기 5초)·`SteamInitRetry`(1초 간격)·`LobbyMessages`(실패 8종 영문 문구), `SteamClientApp`(`steam://` 프로토콜 등록으로 설치 확인, `steam://open/main` 실행), `SteamBootstrap` 주기 재시도·`SteamInitialized` 이벤트·`DefaultExecutionOrder(-100)`, `SteamLobby` 대기 흐름·`OnLobbyFailed`, 새 `ErrorPopup` 프리팹(`UI_Popup_Error`), 방 만들기 화면 `StatusText`(비움, 700×60). EditMode 291/291, PlayMode 50/50. 코드 리뷰(high) 1차 important 3·nit 5, 재리뷰 important 2·nit 4 중 important 전부와 범위 안 nit 반영, 아래쪽 팝업 클릭(UI로 발생 불가)·초기화 실패 종류별 팝업(기준 밖)은 미수정. 기존 문제(Steam 종료 후 미복구)는 S-404 `후보`로 추가. 사용자가 [수동] 검증을 미룸. 자동 부분은 PR #34로 squash 병합.
+    (2026-12-01 수동 보고) S-701 [수동]과 같은 2PC 세션에서 S-701 브랜치 빌드로 했다(`Build/S-701/Normal`, 임시 인자 코드를 넣은 `Build/S-701/Timeout`). A(데스크톱, 호스트)는 AI가 실행·`Player.log`·화면 캡처, B(노트북, 게스트)는 사용자가 확인. 10단계 통과. ① Steam 종료 상태 실행 → `스팀 연결 실패!` 한 번, 상태 줄 비어 있음, Steam 자동 실행 없음(첫 시도는 사용자가 Steam을 직접 켜 다시 함) ② Create Room → `Starting Steam...` → 게임 재실행 없이 대기방, 로그 `Steam을 실행하고 준비를 기다립니다.` → `스팀 연결 성공!` → `Steam이 준비되어 방 만들기를 이어갑니다.` → `스팀 로비 생성 성공!`, 나간 뒤 상태 줄 비어 있음 ③ 오프라인 → `Connecting to Steam...` 약 5초 → `Steam is offline.` ④ B가 게임 실행 뒤 Steam을 켜 `스팀 연결 성공!`, 초대 수락으로 대기방·`로비 입장 성공!`(B 로그 줄은 재확인에서 확인) ⑤ A가 나간 뒤 수락 → `Could not join the room.` ⑥ `-s403NotInstalled` → Steam 실행 없이 `Steam is not installed.` ⑦ `-s403LaunchTimeout 3` → Steam 실행 대기 시작부터 시간 초과까지 약 2.95초(로그를 0.2초 간격으로 읽은 시각, 재확인), OK 뒤 로그인이 끝나면 Create Room으로 바로 대기방 ⑧ `-s403CreateTimeout 0.01` → `Creating a room timed out.`와 로그 두 줄 ⑨ B `-s403JoinTimeout 0.01` → `Joining the room timed out.`, A 게스트 슬롯 빈 채 ⑩ B `-s403NgoTimeout 0.01` → `로비 입장 성공!` 뒤 `Connecting to the host timed out.`, B 방 만들기 화면, A에 접속 기록 없음. 모든 팝업은 OK로 닫히고 방 만들기 화면이 보였다. 빌드 폴더에 `steam_appid.txt`가 자동으로 들어가지 않아 직접 복사했다. 2026-12-01 사용자 승인.
 
 - [ ] S-404 Steam 종료·재시작 뒤 복구
   - 기획 근거: §6 대기방과 스테이지 시작, D-010
