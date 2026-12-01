@@ -1,0 +1,41 @@
+using System;
+
+/// <summary>
+/// 인게임에서 대기방·메인 메뉴(방 만들기 화면)로 돌아가는 규칙 (S-702, D-027).
+/// 연결이 끊기면 남은 쪽은 그 자리에서 멈춘 화면을 정해진 시간 보여 준 뒤 돌아가고, 도착한 화면에 원인 팝업을 띄운다.
+/// 호스트는 Steam 로비에 남아 대기방으로, 게스트는 로비를 떠나 메인 메뉴로 간다.
+/// </summary>
+public static class LobbyReturnRules
+{
+    /// <summary>연결이 끊긴 뒤 돌아가기 전까지 멈춘 화면(`Connection lost`)을 보여 주는 시간(초).</summary>
+    public const double DISCONNECT_RETURN_DELAY_SECONDS = 3.0;
+
+    /// <summary>연결이 끊긴 시각부터 돌아갈 시간이 됐는지.</summary>
+    public static bool IsDisconnectReturnDue(double now, double disconnectedAt)
+    {
+        return now - disconnectedAt >= DISCONNECT_RETURN_DELAY_SECONDS;
+    }
+
+    /// <summary>연결이 끊겨 돌아간 화면에 띄울 팝업. 호스트는 상대가 나갔음을, 게스트는 호스트와 끊겼음을 알린다.</summary>
+    public static LobbyFailure DisconnectNotice(OnlineRole role)
+    {
+        switch (role)
+        {
+            case OnlineRole.Host:
+                return LobbyFailure.OtherPlayerLeft;
+            case OnlineRole.Guest:
+                return LobbyFailure.HostConnectionLost;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(role), role, "로컬 플레이에는 연결 종료가 없습니다.");
+        }
+    }
+
+    /// <summary>
+    /// 로비 화면을 다시 열 때 대기방을 열지(true) 방 만들기 화면을 열지(false). Steam 로비에 있고 NGO가 호스트로 실행 중이거나
+    /// 호스트에 연결된 게스트면 대기방이다. 로비에 들어갔지만 아직 NGO 연결을 기다리는 게스트는 연결되면 대기방이 열린다.
+    /// </summary>
+    public static bool ShowsWaitingRoom(bool inLobby, bool isServer, bool isConnectedClient)
+    {
+        return inLobby && (isServer || isConnectedClient);
+    }
+}

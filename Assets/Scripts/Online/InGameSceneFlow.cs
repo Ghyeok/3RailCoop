@@ -1,0 +1,174 @@
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// 대기방과 인게임 사이 흐름 (S-702, D-027). LobbyScene에 두고, 인게임 씬은 호스트가 NGO로 Additive로 불러온다.
+/// 인게임 동안 LobbyScene은 화면(카메라·조명·볼륨·캔버스)만 끄고 Steam 로비·NGO·SteamLobby는 그대로 둔다.
+/// - 호스트가 게임 오버·클리어 화면에서 Esc를 누르면 두 플레이어의 준비를 해제하고 인게임 씬을 내려 두 PC가 대기방으로 돌아간다.
+/// - 연결이 끊기면 멈춘 화면(`Connection lost`)을 3초 보여 준 뒤 인게임 씬을 내리고, 돌아온 화면(호스트는 대기방,
+///   게스트는 Steam 로비를 떠났으므로 메인 메뉴)에 원인 팝업을 띄운다.
+/// 인게임 씬이 내려가면 LobbyScene 화면을 다시 켜고, 캔버스가 지금 로비 상태로 화면을 고른다.
+/// </summary>
+public class InGameSceneFlow : MonoBehaviour
+{
+    public const string IN_GAME_SCENE = "InGameScene";
+
+    // 인게임 씬을 내리지 못했으면(다른 씬 이벤트 진행 중 등) 이만큼 뒤에 다시 시도한다.
+    private const double RETURN_RETRY_SECONDS = 1.0;
+
+    [SerializeField] private UI_LobbyCanvas lobbyCanvas;
+    [Tooltip("인게임 동안 끄는 LobbyScene 화면 오브젝트(카메라·조명·볼륨·캔버스). Steam·NGO 오브젝트와 SteamLobby는 넣지 않는다.")]
+    [SerializeField] private GameObject[] lobbyViewObjects = new GameObject[0];
+
+    private Scene inGameScene;
+    private StageController stage;
+    private InGameNetwork network;
+    private double? returnDueAt;
+    private LobbyFailure? disconnectNotice;
+    private bool returning;
+    private LobbyFailure? pendingNotice;
+
+    /// <summary>인게임 씬이 불려 있는지.</summary>
+    public bool IsInGame => inGameScene.IsValid() && inGameScene.isLoaded;
+
+    private void OnEnable()
+    {
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        SceneManager.sceneUnloaded += OnSceneUnloaded;
+    }
+
+    private void OnDisable()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneUnloaded -= OnSceneUnloaded;
+        DetachInGame();
+    }
+
+    private void Update()
+    {
+        if (returning || returnDueAt is not double dueAt || Time.realtimeSinceStartupAsDouble < dueAt) return;
+
+        returnDueAt = null;
+        if (!BeginReturn(disconnectNotice))
+            returnDueAt = Time.realtimeSinceStartupAsDouble + RETURN_RETRY_SECONDS;
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name != IN_GAME_SCENE) return;
+
+        inGameScene = scene;
+        // 새로 만드는 오브젝트(장애물)와 조명 설정이 인게임 씬을 따르도록 활성 씬으로 둔다. 내리면 함께 정리된다.
+        SceneManager.SetActiveScene(scene);
+        SetLobbyView(false);
+        AttachInGame(scene);
+        Debug.Log("인게임 씬에 들어갔습니다.");
+    }
+
+    private void OnSceneUnloaded(Scene scene)
+    {
+        if (scene != inGameScene) return;
+
+        DetachInGame();
+        inGameScene = default;
+        returning = false;
+        returnDueAt = null;
+        disconnectNotice = null;
+
+        SceneManager.SetActiveScene(gameObject.scene);
+        // 캔버스가 다시 켜지며 지금 로비 상태로 대기방·방 만들기 화면을 고른다.
+        SetLobbyView(true);
+        bool waitingRoom = lobbyCanvas != null && lobbyCanvas.IsWaitingRoomOpen;
+        Debug.Log(waitingRoom ? "대기방으로 돌아왔습니다." : "메인 메뉴로 돌아왔습니다.");
+
+        if (pendingNotice is LobbyFailure notice && lobbyCanvas != null)
+            lobbyCanvas.ShowLobbyError(notice);
+        pendingNotice = null;
+    }
+
+    private void AttachInGame(Scene scene)
+    {
+        DetachInGame();
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (stage == null) stage = root.GetComponentInChildren<StageController>(true);
+            if (network == null) network = root.GetComponentInChildren<InGameNetwork>(true);
+        }
+
+        if (stage != null) stage.ReturnToRoomRequested += OnReturnToRoomRequested;
+        if (network != null) network.Disconnected += OnDisconnected;
+    }
+
+    private void DetachInGame()
+    {
+        if (stage != null) stage.ReturnToRoomRequested -= OnReturnToRoomRequested;
+        if (network != null) network.Disconnected -= OnDisconnected;
+        stage = null;
+        network = null;
+    }
+
+    private void OnReturnToRoomRequested()
+    {
+        if (returning) return;
+
+        returnDueAt = null;
+        BeginReturn(null);
+    }
+
+    private void OnDisconnected()
+    {
+        if (returning || returnDueAt != null) return;
+
+        disconnectNotice = LobbyReturnRules.DisconnectNotice(network.Role);
+        returnDueAt = Time.realtimeSinceStartupAsDouble + LobbyReturnRules.DISCONNECT_RETURN_DELAY_SECONDS;
+        Debug.Log($"연결이 끊겨 {LobbyReturnRules.DISCONNECT_RETURN_DELAY_SECONDS:0}초 뒤 돌아갑니다.");
+    }
+
+    /// <summary>
+    /// 인게임 씬을 내린다. NGO 호스트로 실행 중이면 준비를 해제하고 NGO로 내려 게스트도 함께 돌아오고,
+    /// 연결이 끊긴 게스트(NGO가 꺼짐)는 이 PC에서만 내린다. 내리지 못했으면 false다.
+    /// </summary>
+    private bool BeginReturn(LobbyFailure? notice)
+    {
+        if (!IsInGame) return true;
+
+        var manager = NetworkManager.Singleton;
+        if (manager != null && manager.IsServer && manager.IsListening && !manager.ShutdownInProgress)
+        {
+            ClearReady(manager);
+            SceneEventProgressStatus status = manager.SceneManager.UnloadScene(inGameScene);
+            if (status != SceneEventProgressStatus.Started)
+            {
+                Debug.LogWarning($"인게임 씬을 내리지 못했습니다: {status}");
+                return false;
+            }
+        }
+        else
+        {
+            SceneManager.UnloadSceneAsync(inGameScene);
+        }
+
+        returning = true;
+        pendingNotice = notice;
+        Debug.Log(notice == null ? "대기방으로 돌아갑니다." : $"연결이 끊겨 돌아갑니다: {notice}");
+        return true;
+    }
+
+    /// <summary>대기방으로 돌아가면 두 플레이어 모두 다시 준비해야 시작할 수 있다 (D-027).</summary>
+    private static void ClearReady(NetworkManager manager)
+    {
+        foreach (NetworkObject networkObject in manager.SpawnManager.SpawnedObjectsList)
+        {
+            if (networkObject.TryGetComponent(out LobbyPlayer player)) player.ClearReadyOnServer();
+        }
+    }
+
+    private void SetLobbyView(bool visible)
+    {
+        foreach (GameObject viewObject in lobbyViewObjects)
+        {
+            if (viewObject != null) viewObject.SetActive(visible);
+        }
+    }
+}

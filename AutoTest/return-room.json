@@ -1,0 +1,27 @@
+{
+  "name": "return-room",
+  "patternOrder": "fixed",
+  "attempts": 2,
+  "rounds": 2,
+  "inputs": [
+    { "time": 2.0, "player": 1, "input": "Right" },
+    { "time": 3.0, "player": 1, "input": "Right" },
+    { "time": 11.0, "player": 2, "input": "Split" },
+    { "time": 11.5, "player": 1, "input": "Left" },
+    { "time": 12.0, "player": 2, "input": "Left" },
+    { "time": 12.5, "player": 2, "input": "Left" },
+    { "time": 15.6, "player": 1, "input": "Split", "attempt": 1 },
+    { "time": 18.5, "player": 1, "input": "Split", "attempt": 2 },
+    { "time": 19.5, "player": 1, "input": "Right", "attempt": 2 },
+    { "time": 30.3, "player": 2, "input": "Split", "attempt": 2 },
+    { "time": 33.0, "player": 1, "input": "Right", "attempt": 2 },
+    { "time": 33.0, "player": 2, "input": "Left", "attempt": 2 },
+    { "time": 37.5, "player": 1, "input": "Split", "attempt": 2 },
+    { "time": 39.0, "player": 1, "input": "Right", "attempt": 2 },
+    { "time": 39.0, "player": 2, "input": "Left", "attempt": 2 },
+    { "time": 40.5, "player": 2, "input": "Split", "attempt": 2 },
+    { "time": 42.0, "player": 1, "input": "Right", "attempt": 2 },
+    { "time": 42.0, "player": 2, "input": "Left", "attempt": 2 },
+    { "time": 43.5, "player": 1, "input": "Split", "attempt": 2 }
+  ]
+}

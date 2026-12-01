@@ -27,10 +27,13 @@ public readonly struct AutoTestInput
 /// attempts(기본 1)는 게임 오버·클리어 뒤 호스트가 자동으로 재시도해 진행할 시도 수, patternOrder(fixed·random)와 seed는
 /// 호스트의 패턴 순서와 첫 시도 시드(이후 시도는 1씩 더함)다. 둘 다 생략하면 씬 설정과 무작위 시드를 쓴다 (S-402).
 /// 입력의 attempt(1부터 attempts까지)를 주면 그 시도에만 넣고, 생략하면 모든 시도에 넣는다 (S-601).
+/// rounds(기본 1)는 인게임에 들어가는 횟수다. 한 판에서 attempts만큼 시도한 뒤 판이 남았으면 호스트가 대기방으로 돌아가고(Esc 경로),
+/// 두 PC가 다시 준비해 같은 시도를 되풀이한다. 시도 번호와 시드는 판마다 처음부터다 (S-702).
 /// </summary>
 public sealed class AutoTestScenario
 {
     public const int MAX_ATTEMPTS = 10;
+    public const int MAX_ROUNDS = 5;
 
     // JSON에 seed가 없다는 뜻. JsonUtility는 없는 필드에 필드 초기값을 남긴다.
     private const long NO_SEED = long.MinValue;
@@ -40,19 +43,23 @@ public sealed class AutoTestScenario
 
     private readonly List<AutoTestInput> inputs;
 
-    private AutoTestScenario(string name, List<AutoTestInput> inputs, int attempts, ObstacleSpawner.PatternOrder? patternOrder, int? seed)
+    private AutoTestScenario(string name, List<AutoTestInput> inputs, int attempts, int rounds, ObstacleSpawner.PatternOrder? patternOrder, int? seed)
     {
         Name = name;
         this.inputs = inputs;
         Attempts = attempts;
+        Rounds = rounds;
         PatternOrder = patternOrder;
         Seed = seed;
     }
 
     public string Name { get; }
 
-    /// <summary>진행할 시도 수(1 이상). 마지막 시도가 끝나면 DONE이다.</summary>
+    /// <summary>한 판에서 진행할 시도 수(1 이상).</summary>
     public int Attempts { get; }
+
+    /// <summary>인게임에 들어가는 판 수(1 이상). 마지막 판의 마지막 시도가 끝나면 DONE이다 (S-702).</summary>
+    public int Rounds { get; }
 
     /// <summary>호스트가 쓸 패턴 순서. null이면 씬 설정이다.</summary>
     public ObstacleSpawner.PatternOrder? PatternOrder { get; }
@@ -116,6 +123,12 @@ public sealed class AutoTestScenario
             return false;
         }
 
+        if (data.rounds < 1 || data.rounds > MAX_ROUNDS)
+        {
+            error = $"rounds={data.rounds}";
+            return false;
+        }
+
         var parsed = new List<AutoTestInput>();
         InputData[] items = data.inputs ?? Array.Empty<InputData>();
         for (int i = 0; i < items.Length; i++)
@@ -159,7 +172,7 @@ public sealed class AutoTestScenario
             seed = (int)data.seed;
         }
 
-        scenario = new AutoTestScenario(data.name, parsed.OrderBy(input => input.Time).ToList(), data.attempts, patternOrder, seed);
+        scenario = new AutoTestScenario(data.name, parsed.OrderBy(input => input.Time).ToList(), data.attempts, data.rounds, patternOrder, seed);
         error = null;
         return true;
     }
@@ -231,6 +244,7 @@ public sealed class AutoTestScenario
         public string name;
         public InputData[] inputs = Array.Empty<InputData>();
         public int attempts = 1;
+        public int rounds = 1;
         public string patternOrder;
         public long seed = NO_SEED;
     }

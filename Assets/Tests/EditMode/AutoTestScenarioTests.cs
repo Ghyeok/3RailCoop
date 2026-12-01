@@ -104,8 +104,19 @@ public class AutoTestScenarioTests
         Assert.IsTrue(AutoTestScenario.TryParse("{ \"name\": \"connect\" }", out AutoTestScenario scenario, out string error), error);
 
         Assert.AreEqual(1, scenario.Attempts);
+        Assert.AreEqual(1, scenario.Rounds, "S-702: 생략하면 인게임에 한 번 들어간다");
         Assert.IsNull(scenario.PatternOrder);
         Assert.IsNull(scenario.Seed);
+    }
+
+    [Test]
+    public void Rounds_Parsed()
+    {
+        // S-702: 판마다 attempts만큼 시도하고 호스트가 대기방으로 돌아가 다시 시작한다.
+        Assert.IsTrue(AutoTestScenario.TryParse("{ \"name\": \"x\", \"attempts\": 2, \"rounds\": 5 }", out AutoTestScenario scenario, out string error), error);
+
+        Assert.AreEqual(2, scenario.Attempts);
+        Assert.AreEqual(5, scenario.Rounds);
     }
 
     [TestCase("fixed", ObstacleSpawner.PatternOrder.Fixed)]
@@ -140,6 +151,8 @@ public class AutoTestScenarioTests
     [TestCase("{ \"name\": \"x\", \"inputs\": [ { \"time\": 1, \"player\": 1, \"input\": \"Left\" }, { \"time\": 2, \"player\": 2 } ] }", "input[1] input=")]
     [TestCase("{ \"name\": \"x\", \"attempts\": 0 }", "attempts=0")]
     [TestCase("{ \"name\": \"x\", \"attempts\": 11 }", "attempts=11")]
+    [TestCase("{ \"name\": \"x\", \"rounds\": 0 }", "rounds=0")]
+    [TestCase("{ \"name\": \"x\", \"rounds\": 6 }", "rounds=6")]
     [TestCase("{ \"name\": \"x\", \"patternOrder\": \"Random\" }", "patternOrder=Random")]
     [TestCase("{ \"name\": \"x\", \"patternOrder\": \"shuffle\" }", "patternOrder=shuffle")]
     [TestCase("{ \"name\": \"x\", \"seed\": 3000000000 }", "seed=3000000000")]

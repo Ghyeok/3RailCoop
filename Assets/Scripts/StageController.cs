@@ -10,17 +10,10 @@ using UnityEngine.InputSystem;
 /// 온라인(S-402, D-024)에서는 호스트만 충돌·게임 오버·클리어를 판정해 알리고, 게스트는 받은 상태를 따른다.
 /// 재시도는 호스트만 하며 두 PC가 호스트가 정한 출발 시각에 함께 다시 출발한다.
 /// 사망·암살 기록도 호스트만 판정하고, 게스트는 호스트가 보낸 횟수를 그대로 표시한다 (S-601).
+/// 온라인 게임 오버·클리어 화면에서 호스트가 Esc를 누르면 대기방 복귀를 요청한다(<see cref="ReturnToRoomRequested"/>, S-702, D-027).
 /// </summary>
 public class StageController : MonoBehaviour
 {
-    private const string GAME_OVER_MESSAGE = "GAME OVER\nPress R to retry";
-    private const string CLEAR_MESSAGE = "CLEAR!\nPress R to play again";
-    private const string GAME_OVER_GUEST_MESSAGE = "GAME OVER\nWaiting for host";
-    private const string CLEAR_GUEST_MESSAGE = "CLEAR!\nWaiting for host";
-    private const string GAME_OVER_HEADLINE = "GAME OVER";
-    private const string CLEAR_HEADLINE = "CLEAR!";
-    private const string CONNECTION_LOST_MESSAGE = "Connection lost";
-
     [SerializeField] private CoopController coopController;
     [SerializeField] private ObstacleSpawner obstacleSpawner;
     [SerializeField] private QuarterViewCameraController cameraController;
@@ -39,6 +32,8 @@ public class StageController : MonoBehaviour
     [Tooltip("클리어 지점을 마지막 장애물보다 이만큼 뒤에 둔다.")]
     [SerializeField, Min(0f)] private float clearMarginAfterLastObstacle = 2f;
     [SerializeField] private Key retryKey = Key.R;
+    [Tooltip("온라인 호스트가 게임 오버·클리어 화면에서 두 PC를 함께 대기방으로 돌리는 키 (S-702, D-027).")]
+    [SerializeField] private Key returnToRoomKey = Key.Escape;
     [Tooltip("한 플레이어만 분리한 뒤 이 시간(초) 안에 상대가 직접 이동하지 않은 채 사망하면 암살로 기록한다 (D-015).")]
     [SerializeField, Min(0f)] private float assassinationWindowSeconds = 0.5f;
 
@@ -58,7 +53,7 @@ public class StageController : MonoBehaviour
     public KillDeathRecord Record => record;
     public float ProgressValue => progress.Value;
 
-    /// <summary>상대와 연결이 끊겨 그 자리에서 멈췄는지 (S-702 전 임시 동작, D-024).</summary>
+    /// <summary>상대와 연결이 끊겨 그 자리에서 멈췄는지 (D-024).</summary>
     public bool IsConnectionLost => connectionLost;
 
     /// <summary>호스트가 게임 오버·클리어 확정·클리어 화면을 정하면 위치를 계산한 시각과 함께 알린다 (게스트에 보냄, S-402).</summary>
@@ -66,6 +61,9 @@ public class StageController : MonoBehaviour
 
     /// <summary>호스트가 사망을 기록해 사망·암살 횟수가 정해졌을 때 (게스트에 보냄, S-601). 같은 충돌의 두 번째 사망은 게임 오버를 알린 뒤에 온다.</summary>
     public event Action<KillDeathSnapshot> RecordJudged;
+
+    /// <summary>온라인 호스트가 게임 오버·클리어 화면에서 대기방 복귀를 골랐을 때 (S-702). 씬 전환은 LobbyScene의 흐름이 맡는다.</summary>
+    public event Action ReturnToRoomRequested;
 
     private void Awake()
     {
@@ -115,7 +113,7 @@ public class StageController : MonoBehaviour
 
     private void Update()
     {
-        // 연결이 끊기면 그 자리에서 멈춘 채 기다린다 (D-024).
+        // 연결이 끊기면 그 자리에서 멈춘다. LobbyScene의 흐름이 3초 뒤 돌아간다 (D-024, D-027).
         if (connectionLost) return;
 
         if (role == OnlineRole.Guest)
@@ -158,7 +156,30 @@ public class StageController : MonoBehaviour
         }
 
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard[retryKey].wasPressedThisFrame) Retry();
+        if (keyboard == null) return;
+
+        switch (StageScreenRules.Decide(role, run.State, connectionLost, keyboard[retryKey].wasPressedThisFrame, keyboard[returnToRoomKey].wasPressedThisFrame))
+        {
+            case StageScreenAction.Retry:
+                Retry();
+                break;
+            case StageScreenAction.ReturnToRoom:
+                RequestReturnToRoom();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 온라인 호스트: 게임 오버·클리어 화면에서 두 PC를 함께 대기방으로 돌린다 (S-702, D-027). 그 밖의 경우(게스트·로컬·진행 중·
+    /// 클리어 화면 전·연결이 끊긴 뒤)에는 무시하고 false를 반환한다.
+    /// </summary>
+    public bool RequestReturnToRoom()
+    {
+        if (!enabled || StageScreenRules.Decide(role, run.State, connectionLost, false, true) != StageScreenAction.ReturnToRoom) return false;
+
+        Debug.Log($"대기방 복귀를 요청합니다: 상태 {run.State}");
+        ReturnToRoomRequested?.Invoke();
+        return true;
     }
 
     /// <summary>
@@ -257,7 +278,7 @@ public class StageController : MonoBehaviour
     }
 
     /// <summary>
-    /// 상대와 연결이 끊겼다 (S-702 전 임시 동작, D-024). 그 자리에서 전진·장애물 생성·입력·재시도를 멈추고 `Connection lost`를 띄운다.
+    /// 상대와 연결이 끊겼다 (D-024, D-027). 그 자리에서 전진·장애물 생성·입력·재시도를 멈추고 `Connection lost`를 띄운다.
     /// 클리어가 확정된 뒤였으면 장애물이 사라지기를 기다리지 않고 바로 클리어로 처리한다.
     /// </summary>
     public void OnPeerDisconnected()
@@ -386,13 +407,7 @@ public class StageController : MonoBehaviour
     {
         if (messageText == null || run == null) return;
 
-        string headline = run.State == StageState.GameOver ? GAME_OVER_HEADLINE : run.State == StageState.Cleared ? CLEAR_HEADLINE : null;
-        string message;
-        if (connectionLost) message = headline == null ? CONNECTION_LOST_MESSAGE : $"{headline}\n{CONNECTION_LOST_MESSAGE}";
-        else if (run.State == StageState.GameOver) message = role == OnlineRole.Guest ? GAME_OVER_GUEST_MESSAGE : GAME_OVER_MESSAGE;
-        else if (run.State == StageState.Cleared) message = role == OnlineRole.Guest ? CLEAR_GUEST_MESSAGE : CLEAR_MESSAGE;
-        else message = null;
-
+        string message = StageScreenRules.Message(role, run.State, connectionLost);
         messageText.gameObject.SetActive(message != null);
         if (message != null) messageText.text = message;
     }
