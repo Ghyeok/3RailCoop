@@ -18,16 +18,39 @@ public class LobbyReturnRulesTests
     }
 
     [Test]
-    public void DisconnectNotice_HostHearsOtherPlayerLeft_GuestHearsHostLost()
+    public void ReturnDue_WhenHostChoseRoom_OrThreeSecondsAfterDisconnect()
     {
-        Assert.AreEqual(LobbyFailure.OtherPlayerLeft, LobbyReturnRules.DisconnectNotice(OnlineRole.Host));
-        Assert.AreEqual(LobbyFailure.HostConnectionLost, LobbyReturnRules.DisconnectNotice(OnlineRole.Guest));
+        Assert.IsFalse(LobbyReturnRules.IsReturnDue(false, null, 100.0), "고르지도 끊기지도 않았다");
+        Assert.IsTrue(LobbyReturnRules.IsReturnDue(true, null, 100.0), "호스트가 Esc로 골랐으면 바로");
+        Assert.IsFalse(LobbyReturnRules.IsReturnDue(false, 98.0, 100.0), "끊긴 뒤 2초");
+        Assert.IsTrue(LobbyReturnRules.IsReturnDue(false, 97.0, 100.0), "끊긴 뒤 3초");
+        Assert.IsTrue(LobbyReturnRules.IsReturnDue(true, 99.5, 100.0), "복귀를 고른 뒤 끊겨도 기다리지 않는다");
+    }
+
+    [Test]
+    public void DisconnectNotice_HostStillHosting_OtherPlayerLeft()
+    {
+        Assert.AreEqual(LobbyFailure.OtherPlayerLeft, LobbyReturnRules.DisconnectNotice(OnlineRole.Host, true));
+    }
+
+    [Test]
+    public void DisconnectNotice_HostOwnNetworkStopped_ConnectionLost()
+    {
+        // 호스트 자신의 NGO가 멈추면 로비를 떠나 메인 메뉴로 가므로 상대가 나갔다고 알리지 않는다.
+        Assert.AreEqual(LobbyFailure.ConnectionLost, LobbyReturnRules.DisconnectNotice(OnlineRole.Host, false));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void DisconnectNotice_Guest_HostConnectionLost(bool hostStillRunning)
+    {
+        Assert.AreEqual(LobbyFailure.HostConnectionLost, LobbyReturnRules.DisconnectNotice(OnlineRole.Guest, hostStillRunning));
     }
 
     [Test]
     public void DisconnectNotice_Local_Throws()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => LobbyReturnRules.DisconnectNotice(OnlineRole.Local));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LobbyReturnRules.DisconnectNotice(OnlineRole.Local, false));
     }
 
     [Test]

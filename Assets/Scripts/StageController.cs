@@ -49,6 +49,9 @@ public class StageController : MonoBehaviour
     private int onlineAttemptCount;
     private bool connectionLost;
 
+    // 호스트가 대기방 복귀를 고른 뒤에는 씬이 내려갈 때까지 재시도·복귀 키를 받지 않는다 (S-702).
+    private bool returnToRoomRequested;
+
     public StageState State => run.State;
     public KillDeathRecord Record => record;
     public float ProgressValue => progress.Value;
@@ -156,7 +159,7 @@ public class StageController : MonoBehaviour
         }
 
         Keyboard keyboard = Keyboard.current;
-        if (keyboard == null) return;
+        if (keyboard == null || returnToRoomRequested) return;
 
         switch (StageScreenRules.Decide(role, run.State, connectionLost, keyboard[retryKey].wasPressedThisFrame, keyboard[returnToRoomKey].wasPressedThisFrame))
         {
@@ -171,12 +174,14 @@ public class StageController : MonoBehaviour
 
     /// <summary>
     /// 온라인 호스트: 게임 오버·클리어 화면에서 두 PC를 함께 대기방으로 돌린다 (S-702, D-027). 그 밖의 경우(게스트·로컬·진행 중·
-    /// 클리어 화면 전·연결이 끊긴 뒤)에는 무시하고 false를 반환한다.
+    /// 클리어 화면 전·연결이 끊긴 뒤·이미 고른 뒤)에는 무시하고 false를 반환한다. 고른 뒤에는 재시도도 받지 않는다.
     /// </summary>
     public bool RequestReturnToRoom()
     {
-        if (!enabled || StageScreenRules.Decide(role, run.State, connectionLost, false, true) != StageScreenAction.ReturnToRoom) return false;
+        if (!enabled || returnToRoomRequested ||
+            StageScreenRules.Decide(role, run.State, connectionLost, false, true) != StageScreenAction.ReturnToRoom) return false;
 
+        returnToRoomRequested = true;
         Debug.Log($"대기방 복귀를 요청합니다: 상태 {run.State}");
         ReturnToRoomRequested?.Invoke();
         return true;
@@ -184,11 +189,11 @@ public class StageController : MonoBehaviour
 
     /// <summary>
     /// 게임 오버나 클리어 화면 뒤 스테이지 처음부터 다시 시작한다. 진행 중이거나 클리어 화면을 띄우기 전이면 무시한다.
-    /// 온라인은 호스트만 재시도할 수 있고, 두 PC가 호스트가 정한 출발 시각에 함께 출발한다. 연결이 끊긴 뒤에는 무시한다.
+    /// 온라인은 호스트만 재시도할 수 있고, 두 PC가 호스트가 정한 출발 시각에 함께 출발한다. 연결이 끊긴 뒤와 대기방 복귀를 고른 뒤에는 무시한다.
     /// </summary>
     public void Retry()
     {
-        if (!enabled || connectionLost || role == OnlineRole.Guest) return;
+        if (!enabled || connectionLost || returnToRoomRequested || role == OnlineRole.Guest) return;
 
         if (role == OnlineRole.Host)
         {

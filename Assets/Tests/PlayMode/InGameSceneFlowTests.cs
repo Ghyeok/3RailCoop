@@ -69,6 +69,10 @@ public class InGameSceneFlowTests
         Assert.AreEqual(StageState.GameOver, stage.State);
 
         Assert.IsTrue(stage.RequestReturnToRoom());
+        Assert.IsFalse(stage.RequestReturnToRoom(), "이미 골랐다");
+        stage.Retry();
+        Assert.AreEqual(StageState.GameOver, stage.State, "복귀를 고른 뒤에는 재시도하지 않는다");
+
         yield return WaitUntilUnloaded();
 
         Assert.IsFalse(flow.IsInGame);

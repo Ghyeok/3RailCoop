@@ -2,7 +2,7 @@ using System;
 
 /// <summary>
 /// 인게임에서 대기방·메인 메뉴(방 만들기 화면)로 돌아가는 규칙 (S-702, D-027).
-/// 연결이 끊기면 남은 쪽은 그 자리에서 멈춘 화면을 정해진 시간 보여 준 뒤 돌아가고, 도착한 화면에 원인 팝업을 띄운다.
+/// 호스트가 Esc로 고르면 바로, 연결이 끊기면 그 자리에서 멈춘 화면을 정해진 시간 보여 준 뒤 돌아가고, 도착한 화면에 원인 팝업을 띄운다.
 /// 호스트는 Steam 로비에 남아 대기방으로, 게스트는 로비를 떠나 메인 메뉴로 간다.
 /// </summary>
 public static class LobbyReturnRules
@@ -16,13 +16,22 @@ public static class LobbyReturnRules
         return now - disconnectedAt >= DISCONNECT_RETURN_DELAY_SECONDS;
     }
 
-    /// <summary>연결이 끊겨 돌아간 화면에 띄울 팝업. 호스트는 상대가 나갔음을, 게스트는 호스트와 끊겼음을 알린다.</summary>
-    public static LobbyFailure DisconnectNotice(OnlineRole role)
+    /// <summary>지금 인게임 씬을 내리기 시작할지. 호스트가 복귀를 골랐거나, 연결이 끊긴 뒤 정해진 시간이 지났으면 돌아간다.</summary>
+    public static bool IsReturnDue(bool returnRequested, double? disconnectedAt, double now)
+    {
+        return returnRequested || disconnectedAt is double at && IsDisconnectReturnDue(now, at);
+    }
+
+    /// <summary>
+    /// 연결이 끊겨 돌아간 화면에 띄울 팝업. 호스트는 자기 NGO가 아직 실행 중이면 상대가 나간 것이고(대기방에 남음),
+    /// 자기 네트워크가 멈췄으면 연결을 잃은 것이다(로비를 떠나 메인 메뉴). 게스트는 호스트와 끊겼음을 알린다.
+    /// </summary>
+    public static LobbyFailure DisconnectNotice(OnlineRole role, bool hostStillRunning)
     {
         switch (role)
         {
             case OnlineRole.Host:
-                return LobbyFailure.OtherPlayerLeft;
+                return hostStillRunning ? LobbyFailure.OtherPlayerLeft : LobbyFailure.ConnectionLost;
             case OnlineRole.Guest:
                 return LobbyFailure.HostConnectionLost;
             default:

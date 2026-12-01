@@ -19,6 +19,9 @@ public enum LobbyFailure
 
     /// <summary>인게임 중 호스트와 연결이 끊겨 게스트가 메인 메뉴로 돌아왔다 (S-702).</summary>
     HostConnectionLost,
+
+    /// <summary>인게임 중 호스트 자신의 네트워크가 멈춰 로비를 떠나 메인 메뉴로 돌아왔다 (S-702).</summary>
+    ConnectionLost,
 }
 
 /// <summary>
@@ -51,6 +54,8 @@ public static class LobbyMessages
                 return "The other player left the game.";
             case LobbyFailure.HostConnectionLost:
                 return "Lost connection to the host.";
+            case LobbyFailure.ConnectionLost:
+                return "The network connection was lost.";
             default:
                 throw new ArgumentOutOfRangeException(nameof(failure), failure, null);
         }

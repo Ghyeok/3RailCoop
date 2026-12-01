@@ -195,6 +195,13 @@ public class AutoTestRunner : MonoBehaviour
                 yield return new WaitForSecondsRealtime(RETRY_DELAY_SECONDS);
                 if (finished) yield break;
 
+                // 기다리는 동안 끊겼으면 복귀 요청은 거절되므로 끊김 경로로 끝낸다.
+                if (inGameFailure != null)
+                {
+                    yield return FinishInGameFailure();
+                    yield break;
+                }
+
                 if (!stage.RequestReturnToRoom())
                 {
                     Finish(false, $"return-room refused state={stage.State}");
@@ -243,22 +250,31 @@ public class AutoTestRunner : MonoBehaviour
     }
 
     /// <summary>
-    /// 인게임 씬이 내려가고 대기방 화면이 열려, 두 플레이어가 모두 준비 해제된 채 남아 있을 때까지 기다린다 (S-702).
+    /// 두 플레이어의 준비가 해제되고, 인게임 씬이 내려가 대기방 화면이 열릴 때까지 기다린다 (S-702).
+    /// 준비 해제는 처음 본 순간의 상태를 남긴다. 먼저 돌아온 쪽이 다시 준비해도 늦게 돌아온 쪽이 기다리지 않게 하기 위해서다.
     /// 두 PC가 같은 줄을 남긴다(준비 상태는 NGO 클라이언트 번호 순서).
     /// </summary>
     private IEnumerator WaitForRoom(int round)
     {
+        string clearedReady = null;
         yield return Wait("room", ROOM_TIMEOUT_SECONDS, () =>
         {
             List<LobbyPlayer> players = LobbyPlayers();
-            return !SceneManager.GetSceneByName(IN_GAME_SCENE).isLoaded && IsWaitingRoomOpen() &&
-                players.Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT && players.All(player => !player.isReady.Value);
+            if (clearedReady == null && players.Count >= PLAYER_COUNT && players.All(player => !player.isReady.Value))
+                clearedReady = ReadyStates(players);
+
+            return clearedReady != null && !SceneManager.GetSceneByName(IN_GAME_SCENE).isLoaded && IsWaitingRoomOpen() &&
+                players.Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT;
         });
         if (finished) yield break;
 
-        string ready = string.Join(",", LobbyPlayers().OrderBy(player => player.OwnerClientId)
+        Log(AutoTestLog.STATE, $"room n={round} members={LobbyMemberCount()} ready={clearedReady}");
+    }
+
+    private static string ReadyStates(List<LobbyPlayer> players)
+    {
+        return string.Join(",", players.OrderBy(player => player.OwnerClientId)
             .Select(player => player.isReady.Value.ToString().ToLowerInvariant()));
-        Log(AutoTestLog.STATE, $"room n={round} members={LobbyMemberCount()} ready={ready}");
     }
 
     private static bool IsWaitingRoomOpen()
@@ -268,9 +284,16 @@ public class AutoTestRunner : MonoBehaviour
     }
 
     /// <summary>
-    /// 인게임 중 연결이 끊긴 뒤 남은 쪽이 돌아간 화면(호스트 대기방, 게스트 메인 메뉴)을 남긴다 (S-702, D-027).
-    /// 인게임 씬이 내려가고 로비 캔버스가 다시 켜질 때까지 기다린다.
+    /// 인게임 중 연결이 끊겼을 때: 남은 쪽이 돌아간 화면(호스트 대기방, 게스트 메인 메뉴)을 STEP 줄로 남기고 DONE FAIL로 끝낸다.
+    /// 사람이 돌아간 화면과 팝업을 확인하도록 게임은 종료하지 않는다 (S-702, D-027).
     /// </summary>
+    private IEnumerator FinishInGameFailure()
+    {
+        yield return LogReturnAfterDisconnect();
+        Finish(false, inGameFailure, quit: false);
+    }
+
+    /// <summary>인게임 씬이 내려가고 로비 캔버스가 다시 켜질 때까지 기다린 뒤, 열린 화면을 남긴다.</summary>
     private IEnumerator LogReturnAfterDisconnect()
     {
         double deadline = Now + DISCONNECT_RETURN_TIMEOUT_SECONDS;
@@ -461,9 +484,7 @@ public class AutoTestRunner : MonoBehaviour
 
             if (inGameFailure != null)
             {
-                // 연결이 끊긴 뒤 돌아간 화면을 남기고, 사람이 화면을 확인하도록 종료하지 않는다 (S-702).
-                yield return LogReturnAfterDisconnect();
-                Finish(false, inGameFailure, quit: false);
+                yield return FinishInGameFailure();
                 yield break;
             }
 

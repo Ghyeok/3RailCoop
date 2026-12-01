@@ -31,6 +31,7 @@ public class LobbyMessagesTests
     [TestCase(LobbyFailure.HostConnectionTimeout, "Connecting to the host timed out")]
     [TestCase(LobbyFailure.OtherPlayerLeft, "The other player left the game.")]
     [TestCase(LobbyFailure.HostConnectionLost, "Lost connection to the host.")]
+    [TestCase(LobbyFailure.ConnectionLost, "The network connection was lost.")]
     public void ForFailure_StartsWithCause(LobbyFailure failure, string cause)
     {
         StringAssert.StartsWith(cause, LobbyMessages.ForFailure(failure));
