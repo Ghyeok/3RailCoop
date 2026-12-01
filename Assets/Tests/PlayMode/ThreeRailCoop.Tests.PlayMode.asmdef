@@ -4,6 +4,7 @@
     "references": [
         "ThreeRailCoop",
         "Unity.TextMeshPro",
+        "UnityEngine.UI",
         "UnityEngine.TestRunner"
     ],
     "includePlatforms": [],

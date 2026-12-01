@@ -36,13 +36,10 @@ public class UI_Popup_FriendInvite : MonoBehaviour
             for (int i = 0; i < friendsCnt; i++)
             {
                 CSteamID id = SteamFriends.GetFriendByIndex(i, EFriendFlags.k_EFriendFlagImmediate);
-                string name = SteamFriends.GetFriendPersonaName(id);
 
                 var slot = Instantiate(steamFriendSlot, contentTransform, false);
                 UI_SteamFriendSlot friendSlot = slot.GetComponent<UI_SteamFriendSlot>();
                 friendSlot.Bind(id, onInvite);
-
-                Debug.Log(name);
             }
         }
     }

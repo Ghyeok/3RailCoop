@@ -65,7 +65,6 @@ public class LobbyPlayer : NetworkBehaviour
     private void OnReadyChanged(bool prevValue, bool newValue)
     {
         Debug.Log($"준비 상태 변경 : {prevValue} -> {newValue}");
-        // TODO: UI 텍스트나 체크박스 갱신
     }
 
     public override void OnNetworkDespawn()

@@ -105,4 +105,40 @@ public class LobbySceneSetupTests
         Assert.IsNotNull(errorFields.FindProperty("messageText").objectReferenceValue, "messageText");
         Assert.IsNotNull(errorFields.FindProperty("confirmButton").objectReferenceValue, "confirmButton");
     }
+
+    [Test]
+    public void LobbyCanvas_HasStartButtonInWaitingRoom()
+    {
+        // S-701: 호스트에게만 보이도록 UI_LobbyCanvas가 켜고 끄는 시작 버튼은 대기방 안에서 StartGame을 부른다.
+        var canvas = new SerializedObject(FindInScene<UI_LobbyCanvas>().Single());
+
+        var startButton = canvas.FindProperty("startButton").objectReferenceValue as GameObject;
+        Assert.IsNotNull(startButton, "startButton");
+        var waitingRoom = canvas.FindProperty("waitingRoomPanel").objectReferenceValue as GameObject;
+        Assert.IsNotNull(waitingRoom, "waitingRoomPanel");
+        Assert.IsTrue(startButton.transform.IsChildOf(waitingRoom.transform), "대기방 패널 안에 있다");
+
+        var button = startButton.GetComponent<UnityEngine.UI.Button>();
+        Assert.IsNotNull(button, "startButton에 Button이 있다");
+        var onClick = button.onClick;
+        Assert.AreEqual(1, onClick.GetPersistentEventCount());
+        Assert.IsInstanceOf<SteamLobby>(onClick.GetPersistentTarget(0));
+        Assert.AreEqual(nameof(SteamLobby.StartGame), onClick.GetPersistentMethodName(0));
+    }
+
+    [Test]
+    public void CreateRoomPanel_HasQuitButton()
+    {
+        // S-701: 방 만들기 화면의 종료 버튼은 UI_LobbyCanvas.OnQuitClicked를 부른다.
+        var lobbyCanvas = FindInScene<UI_LobbyCanvas>().Single();
+        var createRoom = new SerializedObject(lobbyCanvas).FindProperty("createRoomPanel").objectReferenceValue as GameObject;
+        Assert.IsNotNull(createRoom, "createRoomPanel");
+
+        var quitButtons = createRoom.GetComponentsInChildren<UnityEngine.UI.Button>(true)
+            .Where(button => button.onClick.GetPersistentEventCount() == 1 &&
+                             button.onClick.GetPersistentMethodName(0) == nameof(UI_LobbyCanvas.OnQuitClicked))
+            .ToList();
+        Assert.AreEqual(1, quitButtons.Count, "종료 버튼이 하나 있다");
+        Assert.AreSame(lobbyCanvas, quitButtons[0].onClick.GetPersistentTarget(0));
+    }
 }
