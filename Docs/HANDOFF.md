@@ -8,9 +8,9 @@
 
 - 목표: MVP 완료 (D-007) 뒤 로컬 플레이 다듬기 우선(D-011). Steam·2PC 항목은 환경이 준비되면 `낮음` 묶음으로 진행.
 - MVP 체크리스트(SPEC): S-101(PR #9)·S-301(PR #10)·S-103(PR #11)·S-203(PR #12)·S-302(PR #13)·S-304(PR #14) 모두 완료. **MVP 완료 (2026-11-23).** 사용자 전체 플레이 8항목 통과.
-- 우선순위(D-011, PR #17): 높음 S-502 → S-602(→ S-306 → S-603 추가), 보통 S-201 → S-202(D-018), 낮음 S-401 [수동] → S-403 → S-701 → S-402 → S-501 → S-601 → S-702 → S-703 → S-704. 상태 `수동 대기` 있음.
-- 최신 요청: S-701 승인·병합(PR #35, 2026-12-01). 사용자 요청으로 방 만들기 화면 `Quit` 버튼을 S-701에 넣었다. S-403 [수동] 10단계는 같은 2PC 세션에서 통과했고(미확인 ④ B 로그·⑦ 3초는 재확인 통과) 사용자 승인으로 완료(PR #36). 이 PC(데스크톱, Steam `혁건`)가 호스트 A, 사용자 노트북(Steam `Konyaku`)이 게스트 B다. 이후 사용자가 노트북(B) 세션에서 2PC 검증 자동화를 요청해 SPEC에 새 섹션 M8 `S-801 2PC 자동 테스트 모드`(`대기`)를 추가했다. 착수 순서에 `테스트 도구` 줄을 만들어 `낮음` 남은 항목보다 먼저 제안한다. 결정: 두 PC Claude 세션이 Remote Control 메시지로 협업 + 게임 실행 인자 자동 모드, 상대는 친구 이름 인자, 개발 빌드에서만 동작. S-801은 A 세션이 구현해 승인·병합했다(PR #38, 2026-12-01). 다음은 `낮음` 묶음의 S-402(`후보`, 완료 기준 승인 필요).
-- 2PC 자동 검증(S-801): 이후 2PC [수동] 항목은 `Docs/TwoPC_AutoTest.md` 절차로 A·B 세션이 메시지(`RUN`·`STARTED`·`RESULT`)를 주고받으며 진행할 수 있다. A가 개발 빌드(`--options '["Development"]'`)를 만들면 `AutoTest/*.json`이 exe 옆에 복사된다. 두 세션은 `ListAgents`로 서로 보이고(B 세션 이름 `two-pc-auto-multiplayer-test`), B 세션은 사용자의 노트북 승인 아래 B 게임 실행·로그 전달을 맡는다. 비교기는 A 에디터에서 `unity command script eval --code 'AutoTestLogComparer.CompareFiles(@"host", @"guest")'`. 사용자가 B 명령에서 인자를 빠뜨린 적이 있으니(`-autotestRole`), 실행 명령은 메시지로 정확히 보낸다.
+- 우선순위(D-011, PR #17): 높음 S-502 → S-602(→ S-306 → S-603 추가), 보통 S-201 → S-202(D-018), 낮음 S-401 [수동] → S-403 → S-701 → S-402(S-501 합침, D-024) → S-601 → S-702 → S-703 → S-704. 상태 `수동 대기` 있음.
+- 최신 요청: S-402 NGO 호스트 권한 인게임 동기화(S-501 합침) 승인·병합(PR #40, 2026-12-01). 착수 전 grill로 D-024(게스트 자체 핑 시계, S-501 합침, 온라인 키 A/D·←/→ 모두, 보완 연출·L·한도 조정은 뒤로, 연결 끊김 시 멈춤·클리어 확정 뒤 끊김은 클리어 처리)를 정하고 docs PR #39로 병합했다. 2PC 중 끊김 감지가 Steam 이벤트에만 의존(정상 종료는 대개 즉시, 강제 종료·단절은 Steam 시간 초과 기본 10초)함을 확인했고, 사용자가 10초 유지로 결정(D-025). 완료 기준 2는 '호스트 자기 시계(실시간)'로 고쳤다. 이 PC(데스크톱, Steam `혁건`)가 호스트 A, 사용자 노트북(Steam `Konyaku`)이 게스트 B다. 다음은 `낮음` 묶음의 S-601(`후보`, 완료 기준 승인 필요).
+- 2PC 자동 검증(S-801): 2PC [수동] 항목은 `Docs/TwoPC_AutoTest.md` 절차로 A·B 세션이 메시지(`BUILD`·`READY`·`RUN`·`STARTED`·`RESULT`)를 주고받으며 진행한다. A가 개발 빌드(`--options '["Development"]'`)를 만들면 `AutoTest/*.json`이 exe 옆에 복사된다. B 세션은 `ListAgents`에 `S-801 2PC 자동 테스트`(Remote Control)로 보이고, 답장은 받은 메시지의 `from`(bridge 주소)으로 보낸다. B 노트북에는 Drive 데스크톱이 없어 사용자가 Drive 웹에서 zip을 받는다. B에서 Windows 스마트 앱 컨트롤이 웹에서 받은 exe를 막아, 사용자 승인으로 B 세션이 빌드 폴더의 인터넷 표시(Zone.Identifier)를 지운 뒤 실행했다(S-402). 호스트는 먼저 켜도 된다(게스트를 180초 기다림). 끊김 확인은 창 닫기(`CloseMainWindow`)로 하고, 캡처는 끊김 줄을 본 뒤 0.5~1초 뒤에 찍는다. 비교기는 A 에디터에서 `unity command script eval --code 'AutoTestLogComparer.CompareFiles(@"host", @"guest")'`. 실행 명령은 메시지로 정확히 보낸다.
 - 2PC 수동 검증 방식(사용자와 합의): A는 AI가 빌드 실행(인자 포함)·`Player.log` 판정·PowerShell 화면 캡처(`System.Drawing` `CopyFromScreen`, 절반 크기로 저장)를 맡고, 사용자는 A 화면 클릭과 B 실행·수락·B 로그 확인을 맡는다. 잠깐 보이는 상태 줄은 1~2초 간격 캡처 루프를 백그라운드로 돌려 잡고, 대기 시간은 `Player.log`를 0.2초 간격으로 읽어 줄이 찍힌 시각으로 잰다(로그에 시각이 없다). PowerShell 5.1은 BOM 없는 .ps1의 한글 문자열을 깨뜨리므로 임시 스크립트에는 한글 리터럴을 쓰지 않는다. 빌드 폴더에는 `steam_appid.txt`(480)가 자동으로 들어가지 않으므로 프로젝트 루트의 것을 exe 옆에 복사한다. 빌드에는 UI 원격 조작 기능(Pipeline runtime)이 없다. 노트북에 넘길 멀티 테스트 빌드는 요청할 때마다 zip(README.md 포함, `_BurstDebugInformation_DoNotShip` 제외)으로 만들어 `G:\내 드라이브\CoopGameTest`(Google Drive 데스크톱 동기화 폴더)에 복사하고, 이전 빌드 zip은 지운다(Drive 휴지통). Drive 커넥터는 업로드 한도 10MB라 쓰지 않는다. 실행 인자는 대소문자를 구분하고, PowerShell에서는 `.\3RailCoop.exe`로 실행한다.
 - 사용자가 정한 MVP 값: 이동 쿨타임 기본 0.2초(Inspector 조절), 재시도 키 R, 테스트 스테이지는 난이도 1 핵심 패턴 4개(12→12, 23→23, 1→3→1→3→13→2, 13→2→13→2→13→2, 사이에 빈 사이클, 약 30초). 목표 거리는 마지막 장애물 직후, 속도 5, 사이클 간격 1초.
 - 유지되는 요청: 사용자의 명시적인 요청이 모든 규칙보다 우선한다.
@@ -50,6 +50,8 @@
 - PR #35: S-701. `UI_PlayerSlot.Awake`가 슬롯을 비워 처음 연 방의 빈 게스트 슬롯 기본 글자 제거, 친구 초대 팝업의 친구 이름 로그 삭제, `UI_LobbyCanvas.startButton`을 대기방이 열릴 때 호스트일 때만 켬, 방 만들기 화면 `QuitButton`(`OnQuitClicked`, 빌드 `Application.Quit`·에디터 Play 정지), `LobbyPlayer` 낡은 TODO 삭제. EditMode 293/293, PlayMode 51/51. 리뷰 2회 important 0. 기존 문제는 S-705(시작 실패 로그 정리)·S-706(대기방 패널 재활성 시 슬롯 다시 채우기) `후보`. 수동 7단계 통과. 빈 슬롯의 빈 아바타 흰 사각형과 긴 이름 줄바꿈은 남아 있다(판정 대상 아님).
 - PR #36: S-403 수동 10단계 통과(S-701과 같은 2PC 세션, S-701 브랜치 빌드). 시간 초과 확인용 임시 인자 코드(`-s403NotInstalled`·`-s403LaunchTimeout`·`-s403CreateTimeout`·`-s403JoinTimeout`·`-s403NgoTimeout`, 대소문자 무시·경고)는 Timeout 빌드에만 넣고 소스에서 되돌렸다. 실행 대기 3초는 약 2.95초로 측정.
 - PR #38: S-801 2PC 자동 테스트 모드. 순수 C# `AutoTestArgs`·`AutoTestPeerFinder`·`AutoTestScenario`(호스트 Player1·게스트 Player2 분리)·`AutoTestStepTimer`·`AutoTestLogComparer`, `AutoTestRunner`(RuntimeInitializeOnLoad, 기존 `SteamLobby` 진입점 사용, 게스트는 친구 게임 정보 로비 + 호스트 Steam ID 로비 데이터 확인 뒤 참가, 처리하지 못한 예외도 `DONE FAIL`), `SteamLobby.JoinLobby`·`SendInvite`·`CurrentLobbyId`·`HOST_STEAM_ID_KEY` public, `CoopController.Player1Lane`·`Player2Lane`, `Assets/Editor/AutoTestBuildCopy`, `AutoTest/connect.json`, `Docs/TwoPC_AutoTest.md`(AGENTS.md 문서 체계에 추가). EditMode 346/346, PlayMode 51/51. 리뷰 2회 important 4 수정. 수동 1회차(사람 관찰)·2회차(세션 메시지만) 통과, 인자 없이 실행은 기존 화면. 시나리오 입력의 게임 연결은 S-402 몫. 실제 `DONE FAIL` 흐름과 Drive 파일 대안은 수동으로 돌려 보지 않았다.
+- PR #39: D-024(S-402 온라인 인게임 동기화 방식), S-402 완료 기준 재작성 `대기`, S-501 S-402에 합침, D-018 부분 대체, Game_Design §3·§4·§6. 문서만 변경.
+- PR #40: S-402(S-501 합침). 새 `Assets/Scripts/Online/`: `HostClockEstimator`(게스트 핑 시계, 최근 10개 최소 왕복, 표본 3개 준비), `OnlineStageRules`, `LaneSnapshot`, `InGameMessage`/`InGameMessageCodec`(NGO 이름 있는 메시지 `3RailCoop.InGame`, 핑·퐁 Unreliable, 나머지 ReliableSequenced), `InGameNetwork`(씬 오브젝트, Awake에서 역할 판정·전환, 호스트 공통 시간 = `Time.unscaledTimeAsDouble`, 게스트 = 핑 추정). `CoopController` 온라인 역할·공통 시간 전진(로컬은 `Time.time`)·`SubmitOwnInput`·`ReceiveGuestInput`·`ApplyHostLanes`·`StopAt`, `StageController` `BeginOnlineAttempt`·`ApplyHostStage`·`OnPeerDisconnected`·`CompleteClear`(클리어 확정 단일 경로, S-704 연결 지점), `ObstacleSpawner` 시드 RNG·`stageClock`(사이클 시각·Z를 공통 시간으로), 카메라는 전진 거리 추적, 자동 테스트 인게임 재생(`attempts`·`patternOrder`·`seed`)과 시나리오 4개. EditMode 424/424, PlayMode 62/62. 리뷰 important 4·nit 5 반영. 2PC 시나리오 4개 STATE 일치, 끊김은 창 닫기로 확인, 왕복 약 32ms, 게스트 입력 모두 제때. D-025(끊김 감지 Steam 기본 10초 유지). 주의: NGO는 메시지를 EarlyUpdate에서 처리하고 ServerTime을 PreUpdate에서 갱신하므로 호스트 시각에 ServerTime을 쓰지 않는다. 씬 오브젝트 Awake 순서는 정해져 있지 않아 `AttachNetwork`는 Awake 전에 불려도 되게 되어 있다.
 - PR #21: S-502. 순수 C# `StagePatternPlanner`(최대 나머지 배분, D-013 2단계 재분배, 반복 허용 선택, 섞기), `ObstaclePattern.difficulty`, 패턴 에셋 15개(난이도 1×10, 2×5). `ObstacleSpawner.patternOrder` Fixed(씬 기본)/Random(후보 15개, N=6, 70/30 미리 입력), 패턴 앞마다 빈 사이클 3개. 무작위 모드 클리어 지점 = 마지막 장애물 Z − Player1 시작 Z + `StageController.clearMarginAfterLastObstacle`(2). EditMode 122/122, PlayMode 28/28. 수동 통과.
 - 주의: Play 모드에서 TMP 텍스트가 렌더되면 `Assets/Maplestory Bold SDF.asset`(동적 아틀라스)이 바뀐다. 작업과 무관하면 커밋 전에 되돌린다.
 - 주의: 이 환경의 `python3`는 Windows Store 별칭이라 아무 일도 하지 않는다. 문서 수정은 Edit 도구로 한다.
@@ -62,16 +64,15 @@
 
 ## 4. 다음 할 일
 
-1. 다음은 `낮음` 묶음의 S-402를 제안한다. S-402는 `후보`라 완료 기준을 승인받아 `대기`로 바꾼 뒤 착수한다. S-402 메모대로 S-801 시나리오 입력을 네트워크 입력 경로에 연결하고, [수동] 검증은 `Docs/TwoPC_AutoTest.md` 절차(두 세션 메시지)로 돕는다. A↔B 세션 왕복은 확인했다(2026-12-01).
-2. 참고: 사용자는 네트워크 구현을 연출·콘텐츠·수치 조정보다 먼저 하는 데 동의했다(2026-11-30 대화). 순서는 SPEC 착수 순서(D-011)를 따른다. `후보` S-404(Steam 종료·재시작 뒤 복구)·S-705(시작 실패 로그)·S-706(슬롯 다시 채우기, S-702와 합칠 수 있음)은 완료 기준 승인과 착수 순서 위치가 필요하다.
-3. S-403 리뷰에서 보고만 한 것: 초기화 실패 종류(버전 불일치, 관리자 권한 실행 등)를 구분한 팝업은 없다(원인은 로그에 남김). Steam 준비 확인이 1초 간격이라 30초 경계에서 최대 1초 늦게 볼 수 있다.
-4. S-402로 넘긴 것 (S-202 리뷰에서 보고만 함):
-   - `CoopController.Stepped`는 판정 시각을 넘기지 않아 `StageController`가 분리를 `Time.time`으로 기록한다(로컬은 같음). 온라인에서는 판정 시각(공통 시간)과 물리 사망 시각을 같은 시계로 재는 설계와 함께 정한다.
-   - `CoopInputTimeline`은 프레임마다 `Receive` 뒤 `Advance`를 부르고, 넘기는 시각은 재시도 뒤에도 같은 시계로 계속 늘어나야 한다(`Clear`는 판정 시각을 되돌리지 않는다). 온라인 호스트는 `CoopController.TransmissionMarginSeconds`·`LateInputLimitSeconds`를 쓴다.
+1. 다음은 `낮음` 묶음의 S-601(사망·암살 기록과 인게임 UI 동기화, `후보`)을 제안한다. 완료 기준을 승인받아 `대기`로 바꾼 뒤 착수한다. S-402로 진행 바는 두 PC가 같은 거리·장애물로 계산해 사실상 일치하고, 게스트 상단 사망·암살 기록만 0으로 남아 있다(판정은 호스트 `KillDeathRecord`, 분리·사망 시각은 호스트 `Time.time`). 온라인에서는 분리한 플레이어가 구분되므로 암살 기록을 2PC로 확인할 수 있다.
+2. S-402 뒤로 미룬 것(D-024·D-025): 게스트 보완 연출(누르자마자 소리·표시)과 전송 여유·늦은 입력 한도 값은 2PC 플레이 테스트로 정한다(사용자가 시점을 정함). 끊김 감지 지연(정상 종료 대개 즉시, 강제 종료·단절은 Steam 기본 10초)은 유지하기로 했고, 연결 종료 화면은 S-702.
+3. 참고: 사용자는 네트워크 구현을 연출·콘텐츠·수치 조정보다 먼저 하는 데 동의했다(2026-11-30 대화). 순서는 SPEC 착수 순서(D-011)를 따른다. `후보` S-404(Steam 종료·재시작 뒤 복구)·S-705(시작 실패 로그)·S-706(슬롯 다시 채우기, S-702와 합칠 수 있음)은 완료 기준 승인과 착수 순서 위치가 필요하다.
+4. S-403 리뷰에서 보고만 한 것: 초기화 실패 종류(버전 불일치, 관리자 권한 실행 등)를 구분한 팝업은 없다(원인은 로그에 남김). Steam 준비 확인이 1초 간격이라 30초 경계에서 최대 1초 늦게 볼 수 있다.
+5. S-402에서 검증하지 못한 것: 강제 종료 때 10초 시간 초과 감지 자체(9초까지 관찰), 호스트 창 닫기 때 게스트 감지 6.5초 지연 원인, 프레임 0.36초 이상 멈춤 때 장애물 건너뛰기(위험 감수, 보이면 `후보`).
 
 ## 5. 열린 질문과 필요한 사용자 응답
 
-- DECISION 미결 사항: O-04·O-09는 D-018, O-05는 D-015·D-016·D-018·D-019로 정했다. O-01은 쿨타임 최종값만 남았다(기본 0.2초, 플레이 테스트로 정함). 합체 확인 시간 0.1초·전송 여유 0.06초·늦은 입력 한도 0.1초는 처음 값이며 플레이 테스트와 S-402에서 조정한다.
+- DECISION 미결 사항: O-04·O-09는 D-018, O-05는 D-015·D-016·D-018·D-019로 정했다. O-01은 쿨타임 최종값만 남았다(기본 0.2초, 플레이 테스트로 정함). 합체 확인 시간 0.1초·전송 여유 0.06초·늦은 입력 한도 0.1초는 처음 값이며 S-402 뒤 2PC 플레이 테스트로 조정한다(D-024, S-402 측정: 왕복 약 32ms, 게스트 입력 모두 제때).
 - **상기 의무 (D-020, 사용자 요청):** 이동 쿨타임을 합체 확인 시간보다 짧게 정하거나 바꾸는 논의가 나오면, 상대 레일에 들어간 플레이어가 쿨타임이 끝난 뒤 누른 이동도 확인 중에는 버려진다는 문제를 사용자에게 다시 알린다.
 - 전제(D-018): 레일 이동 애니메이션은 보이는 모습에만 넣고 판정은 순간이동으로 둔다. 기획 문서에는 적지 않는다.
 - CodeRabbit: 사용자가 GitHub에서 앱을 직접 제거했다 (2026-11-23). `.coderabbit.yaml`과 AGENTS.md의 CodeRabbit 문구는 남아 있으며, 정리 여부는 사용자 결정.
@@ -79,8 +80,8 @@
 
 ## 6. 작업 트리 상태와 임시 작업
 
-- 현재 브랜치: `main` (S-801 PR #38 병합 후).
-- 미커밋 변경: `ProjectSettings/ProjectSettings.asset`은 줄바꿈 차이로만 변경 표시된다(내용 diff 없음, 빌드로 생긴 `preloadedAssets`는 되돌렸다). `Assets/Maplestory Bold SDF.asset`은 테스트·Play 실행으로 바뀐 동적 아틀라스이고, AI의 되돌리기 명령은 권한 설정에 막혔다. 둘 다 커밋하지 않는다. `InGameScene`의 `patternOrder`는 사용자가 Random으로 되돌려 main과 같다.
+- 현재 브랜치: `main` (S-402 PR #40 병합 후).
+- 미커밋 변경: `ProjectSettings/ProjectSettings.asset`은 줄바꿈 차이로만 변경 표시된다(내용 diff 없음, 빌드로 생긴 `preloadedAssets`는 되돌렸다). `Assets/Maplestory Bold SDF.asset`은 테스트·Play 실행으로 바뀐 동적 아틀라스이고, AI의 되돌리기 명령은 권한 설정에 막혔다. 둘 다 커밋하지 않는다. 주의: 빌드에는 작업 트리의 이 폰트 에셋이 들어간다(S-402 빌드에서 문제 없었음).
 - 주의: 씬 파일에 사용자 변경과 작업 변경이 섞이면, 사용자 줄만 main 값으로 바꾼 사본을 `git hash-object -w --path=<씬> <사본>`과 `git update-index --cacheinfo`로 stage해 작업 트리의 사용자 값을 보존한다.
 - 주의: 빌드하면 `ProjectSettings/ProjectSettings.asset`의 `preloadedAssets`에 Input System 액션 에셋이 남는다. 작업과 무관하므로 되돌린다.
-- 임시 작업: 없음. 임시 빌드 `Build/S-801`은 지웠다. Drive `CoopGameTest`의 `3RailCoop_S-801_Dev_2026-12-01.zip`(S-801 개발 빌드, B는 `C:\Users\gulww\Downloads\3RailCoop_S-801_Dev_2026-12-01\Dev`에 풀어 둠)은 다음 빌드를 올릴 때 지운다.
+- 임시 작업: 없음. 임시 빌드 `Build/S-402`는 병합 뒤 지웠다. Drive `CoopGameTest`의 `3RailCoop_S-402_Dev_2026-12-01.zip`(S-402 개발 빌드, B는 `C:\Users\gulww\Downloads\3RailCoop_S-402_Dev_2026-12-01\Dev`에 풀어 둠)은 다음 빌드를 올릴 때 지운다.
