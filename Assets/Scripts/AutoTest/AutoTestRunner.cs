@@ -250,31 +250,25 @@ public class AutoTestRunner : MonoBehaviour
     }
 
     /// <summary>
-    /// 두 플레이어의 준비가 해제되고, 인게임 씬이 내려가 대기방 화면이 열릴 때까지 기다린다 (S-702).
-    /// 준비 해제는 처음 본 순간의 상태를 남긴다. 먼저 돌아온 쪽이 다시 준비해도 늦게 돌아온 쪽이 기다리지 않게 하기 위해서다.
-    /// 두 PC가 같은 줄을 남긴다(준비 상태는 NGO 클라이언트 번호 순서).
+    /// 호스트가 해제한 자기 플레이어의 준비가 꺼진 것을 보고, 인게임 씬이 내려가 대기방 화면이 열릴 때까지 기다린다 (S-702).
+    /// 상대 플레이어의 준비는 보지 않는다. 먼저 돌아온 쪽이 바로 다시 준비하면 상대 PC에는 꺼진 상태가 전달되지 않을 수 있어서다.
+    /// 자기 준비는 이 단계가 끝난 뒤에만 다시 켜므로 꺼진 순간을 놓치지 않는다. 두 PC가 같은 줄을 남긴다.
     /// </summary>
     private IEnumerator WaitForRoom(int round)
     {
-        string clearedReady = null;
+        bool ownReadyCleared = false;
         yield return Wait("room", ROOM_TIMEOUT_SECONDS, () =>
         {
-            List<LobbyPlayer> players = LobbyPlayers();
-            if (clearedReady == null && players.Count >= PLAYER_COUNT && players.All(player => !player.isReady.Value))
-                clearedReady = ReadyStates(players);
+            LobbyPlayer local = LocalLobbyPlayer();
+            if (local != null && !local.isReady.Value)
+                ownReadyCleared = true;
 
-            return clearedReady != null && !SceneManager.GetSceneByName(IN_GAME_SCENE).isLoaded && IsWaitingRoomOpen() &&
-                players.Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT;
+            return ownReadyCleared && !SceneManager.GetSceneByName(IN_GAME_SCENE).isLoaded && IsWaitingRoomOpen() &&
+                LobbyPlayers().Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT;
         });
         if (finished) yield break;
 
-        Log(AutoTestLog.STATE, $"room n={round} members={LobbyMemberCount()} ready={clearedReady}");
-    }
-
-    private static string ReadyStates(List<LobbyPlayer> players)
-    {
-        return string.Join(",", players.OrderBy(player => player.OwnerClientId)
-            .Select(player => player.isReady.Value.ToString().ToLowerInvariant()));
+        Log(AutoTestLog.STATE, $"room n={round} members={LobbyMemberCount()} ownReady=false");
     }
 
     private static bool IsWaitingRoomOpen()

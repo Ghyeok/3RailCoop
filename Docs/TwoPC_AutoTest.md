@@ -73,7 +73,7 @@
 | `STATE stage` | `n=1 gameover t=8.316`, `clearing`, `cleared` | 받은 상태 | — |
 | `STATE record` | 시도를 시작할 때와 사망을 기록할 때마다 `n=1 p1=0/1 p2=1/0`(사망/암살) | 받아 표시한 기록 | — |
 | `room` | 판이 남았으면 마지막 시도 1초 뒤 Esc와 같은 경로(`StageController.RequestReturnToRoom`)로 대기방 복귀, 인게임 씬이 내려가고 대기방이 열려 두 플레이어 준비가 꺼질 때까지 대기 | 같은 상태가 될 때까지 대기 | 30초 |
-| `STATE room` | `n=1 members=2 ready=false,false`(n은 끝난 판, 준비는 NGO 클라이언트 번호 순) | 같음 | — |
+| `STATE room` | `n=1 members=2 ownReady=false`(n은 끝난 판, 자기 플레이어의 준비가 꺼진 것을 본 뒤 남김) | 같음 | — |
 
 - 시간 초과는 `DONE FAIL timeout <단계>`, 로비 실패(S-403 팝업과 같은 원인)는 `DONE FAIL lobby <원인>`, 처리하지 못한 예외는 `DONE FAIL exception <메시지>`, 시나리오 파일 문제는 `DONE FAIL scenario <사유>`, 인게임 중 연결이 끊기면 `DONE FAIL disconnected`다.
 - `STATE lobby`는 NGO 접속과 Steam 로비 멤버 2명을 모두 확인한 뒤 남긴다(두 갱신의 순서가 정해져 있지 않다).
@@ -94,7 +94,7 @@
 | `clear` | 고정 | 고정 스테이지 28사이클을 피하는 입력 18개 | `clearing` → `cleared` |
 | `retry` | 무작위, 시드 402, 2회 | 없음 | `attempt n=1 seed=402`, `n=2 seed=403`, 두 번 게임 오버 |
 | `record` | 고정, 4회 | 시도별 입력(`attempt`). ① 1번 레일 합체 중 1P 분리 ② 2번 레일 합체 중 2P 분리 ③ `clear`와 같은 입력 ④ 1번 레일 합체 유지 | `STATE record`: ① `n=1 p1=0/1 p2=1/0` ② `n=2 p1=1/1 p2=1/1` ③ `n=3`에서 그대로 `cleared` ④ `n=4 p1=0/0 p2=0/0` → 한 명씩 두 줄 뒤 `p1=1/0 p2=1/0` |
-| `return-room` | 고정, 2회 × 2판 (S-702) | `record`의 ①을 1회, ③을 2회로 | 판마다 1회 `gameover`·`p1=0/1 p2=1/0` → R 재시도 → 2회 `cleared` → `STATE room n=1 members=2 ready=false,false` → 2판 `STATE ingame`·`attempt n=1`·`record n=1 p1=0/0 p2=0/0`부터 같은 결과 |
+| `return-room` | 고정, 2회 × 2판 (S-702) | `record`의 ①을 1회, ③을 2회로 | 판마다 1회 `gameover`·`p1=0/1 p2=1/0` → R 재시도 → 2회 `cleared` → `STATE room n=1 members=2 ownReady=false` → 2판 `STATE ingame`·`attempt n=1`·`record n=1 p1=0/0 p2=0/0`부터 같은 결과 |
 
 - 기대 결과는 EditMode `AutoTestScenarioPlaybackTests`가 실제 판정 코드와 고정 스테이지로 미리 확인한다(게스트 입력 0·0.05·0.09초 늦음 포함, `record`·`return-room`은 사망·암살 기록까지).
 - 연결 끊김 확인: 시나리오 실행 중 한쪽 게임을 끝내면 남은 쪽은 그 자리에서 멈춰 `Connection lost`를 띄우고(`[NET] 상대와 연결이 끊겼습니다`), 3초 뒤 호스트는 대기방, 게스트는 메인 메뉴(방 만들기 화면)로 돌아가 원인 팝업을 띄운다(S-702, D-027, `연결이 끊겨 3초 뒤 돌아갑니다.` → `대기방으로 돌아왔습니다.`/`메인 메뉴로 돌아왔습니다.`). 자동 테스트는 `STEP returned screen=room|menu inLobby=… players=…`를 남기고 `DONE FAIL disconnected`로 끝나며 게임을 종료하지 않는다. 이 테스트에서는 이것이 정상이다. 확인이 끝나면 창을 닫는다.

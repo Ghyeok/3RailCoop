@@ -71,6 +71,19 @@ public class InGameSceneFlow : MonoBehaviour
         SetLobbyView(false);
         AttachInGame(scene);
         Debug.Log("인게임 씬에 들어갔습니다.");
+
+        // 씬을 불러오는 동안 끊겼으면 끊김 이벤트를 놓쳤으므로 들어오자마자 멈추고 정해진 시간 뒤 돌아간다.
+        // 로비 없이 인게임 씬만 부른 경우(NetworkManager 없음)는 로컬 플레이라 보지 않는다.
+        var manager = NetworkManager.Singleton;
+        if (manager == null) return;
+
+        bool peerGone = (network != null && network.IsDisconnected) ||
+            LobbyReturnRules.IsPeerGoneOnLoad(manager.IsListening, manager.IsServer, manager.IsServer ? manager.ConnectedClientsIds.Count : 0);
+        if (!peerGone) return;
+
+        Debug.LogWarning("인게임 씬을 불러오는 동안 상대와 연결이 끊겼습니다.");
+        if (stage != null) stage.OnPeerDisconnected();
+        MarkDisconnected(network != null ? network.Role : OnlineRole.Local);
     }
 
     private void OnSceneUnloaded(Scene scene)
@@ -132,10 +145,15 @@ public class InGameSceneFlow : MonoBehaviour
 
     private void OnDisconnected()
     {
+        MarkDisconnected(network.Role);
+    }
+
+    private void MarkDisconnected(OnlineRole role)
+    {
         if (disconnectedAt != null) return;
 
         disconnectedAt = Time.realtimeSinceStartupAsDouble;
-        disconnectedRole = network.Role;
+        disconnectedRole = role;
         if (!returning && !returnRequested)
             Debug.Log($"연결이 끊겨 {LobbyReturnRules.DISCONNECT_RETURN_DELAY_SECONDS:0}초 뒤 돌아갑니다.");
     }
@@ -157,9 +175,10 @@ public class InGameSceneFlow : MonoBehaviour
                 return false;
             }
         }
-        else
+        else if (SceneManager.UnloadSceneAsync(inGameScene) == null)
         {
-            SceneManager.UnloadSceneAsync(inGameScene);
+            Debug.LogWarning($"인게임 씬을 내리지 못해 {RETURN_RETRY_SECONDS:0}초 뒤 다시 시도합니다.");
+            return false;
         }
 
         returning = true;

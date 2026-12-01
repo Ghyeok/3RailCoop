@@ -48,9 +48,35 @@ public class LobbyReturnRulesTests
     }
 
     [Test]
-    public void DisconnectNotice_Local_Throws()
+    public void DisconnectNotice_RoleUnknownBecauseNetworkStoppedDuringLoad_ConnectionLost()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => LobbyReturnRules.DisconnectNotice(OnlineRole.Local, false));
+        Assert.AreEqual(LobbyFailure.ConnectionLost, LobbyReturnRules.DisconnectNotice(OnlineRole.Local, false));
+    }
+
+    [Test]
+    public void DisconnectNotice_UnknownRole_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => LobbyReturnRules.DisconnectNotice((OnlineRole)99, false));
+    }
+
+    [Test]
+    public void PeerGoneOnLoad_NetworkStopped()
+    {
+        // 게스트: 호스트의 불러오기 이벤트를 받은 뒤 씬이 들어오기 전에 NGO가 멈췄다.
+        Assert.IsTrue(LobbyReturnRules.IsPeerGoneOnLoad(false, false, 0));
+    }
+
+    [Test]
+    public void PeerGoneOnLoad_HostWithoutGuest()
+    {
+        Assert.IsTrue(LobbyReturnRules.IsPeerGoneOnLoad(true, true, 1));
+        Assert.IsFalse(LobbyReturnRules.IsPeerGoneOnLoad(true, true, 2));
+    }
+
+    [Test]
+    public void PeerGoneOnLoad_ConnectedGuest_NotGone()
+    {
+        Assert.IsFalse(LobbyReturnRules.IsPeerGoneOnLoad(true, false, 0));
     }
 
     [Test]

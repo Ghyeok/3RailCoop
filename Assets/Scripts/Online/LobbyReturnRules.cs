@@ -25,6 +25,7 @@ public static class LobbyReturnRules
     /// <summary>
     /// 연결이 끊겨 돌아간 화면에 띄울 팝업. 호스트는 자기 NGO가 아직 실행 중이면 상대가 나간 것이고(대기방에 남음),
     /// 자기 네트워크가 멈췄으면 연결을 잃은 것이다(로비를 떠나 메인 메뉴). 게스트는 호스트와 끊겼음을 알린다.
+    /// 인게임 씬을 불러오는 동안 NGO가 멈춰 역할을 정하지 못했으면(Local) 연결을 잃었다고만 알린다.
     /// </summary>
     public static LobbyFailure DisconnectNotice(OnlineRole role, bool hostStillRunning)
     {
@@ -34,9 +35,21 @@ public static class LobbyReturnRules
                 return hostStillRunning ? LobbyFailure.OtherPlayerLeft : LobbyFailure.ConnectionLost;
             case OnlineRole.Guest:
                 return LobbyFailure.HostConnectionLost;
+            case OnlineRole.Local:
+                return LobbyFailure.ConnectionLost;
             default:
-                throw new ArgumentOutOfRangeException(nameof(role), role, "로컬 플레이에는 연결 종료가 없습니다.");
+                throw new ArgumentOutOfRangeException(nameof(role), role, null);
         }
+    }
+
+    /// <summary>
+    /// 로비에서 불러온 인게임 씬이 들어온 순간 상대가 이미 없는지. 씬을 불러오는 동안 끊기면 인게임 쪽이 끊김 이벤트를
+    /// 구독하기 전이라 받지 못하므로, 들어온 순간의 NGO 상태로 본다. NGO가 멈췄거나, 호스트에 접속한 클라이언트가
+    /// 자신뿐이면 끊긴 것이다.
+    /// </summary>
+    public static bool IsPeerGoneOnLoad(bool isListening, bool isServer, int connectedClientCount)
+    {
+        return !isListening || isServer && connectedClientCount < 2;
     }
 
     /// <summary>
