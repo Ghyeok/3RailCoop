@@ -141,4 +141,31 @@ public class LobbySceneSetupTests
         Assert.AreEqual(1, quitButtons.Count, "종료 버튼이 하나 있다");
         Assert.AreSame(lobbyCanvas, quitButtons[0].onClick.GetPersistentTarget(0));
     }
+
+    [Test]
+    public void InGameSceneFlow_HidesOnlyLobbyViewWhileInGame()
+    {
+        // S-702: 인게임 동안 LobbyScene은 카메라·조명·볼륨·캔버스만 끄고 Steam·NGO·SteamLobby·흐름 오브젝트는 남긴다.
+        var flow = FindInScene<InGameSceneFlow>().Single();
+        var fields = new SerializedObject(flow);
+        Assert.AreSame(FindInScene<UI_LobbyCanvas>().Single(), fields.FindProperty("lobbyCanvas").objectReferenceValue, "lobbyCanvas");
+
+        SerializedProperty views = fields.FindProperty("lobbyViewObjects");
+        var viewObjects = Enumerable.Range(0, views.arraySize)
+            .Select(i => views.GetArrayElementAtIndex(i).objectReferenceValue as GameObject)
+            .ToList();
+        CollectionAssert.AllItemsAreNotNull(viewObjects);
+        CollectionAssert.AreEquivalent(
+            new[] { FindInScene<Camera>().Single().gameObject, FindInScene<Light>().Single().gameObject,
+                scene.GetRootGameObjects().Single(root => root.name == "Global Volume"), FindInScene<UI_LobbyCanvas>().Single().gameObject },
+            viewObjects);
+
+        foreach (GameObject view in viewObjects)
+        {
+            Assert.IsEmpty(view.GetComponentsInChildren<NetworkManager>(true), view.name);
+            Assert.IsEmpty(view.GetComponentsInChildren<SteamBootstrap>(true), view.name);
+            Assert.IsEmpty(view.GetComponentsInChildren<SteamLobby>(true), view.name);
+            Assert.IsEmpty(view.GetComponentsInChildren<InGameSceneFlow>(true), view.name);
+        }
+    }
 }

@@ -23,11 +23,8 @@ public class UI_LobbyCanvas : UIBase
     [Tooltip("로비 실패 원인을 알리는 오류 팝업 프리팹 (S-403).")]
     [SerializeField] private UI_Popup errorPopup;
 
-    private void Start()
-    {
-        createRoomPanel.SetActive(true);
-        waitingRoomPanel.SetActive(false);
-    }
+    /// <summary>대기방 화면이 열려 있는지 (S-702 자동 테스트).</summary>
+    public bool IsWaitingRoomOpen => waitingRoomPanel.activeInHierarchy;
 
     private void OnEnable()
     {
@@ -51,6 +48,10 @@ public class UI_LobbyCanvas : UIBase
 
         steamLobby.OnSteamWaitEnded -= ClearStatus;
         steamLobby.OnSteamWaitEnded += ClearStatus;
+
+        // 처음 켜질 때는 방 만들기 화면이다. 인게임에서 돌아와 다시 켜지면 꺼진 동안의 로비 이벤트를 받지 못했으므로
+        // 지금 로비 상태로 화면을 고르고, 대기방이면 슬롯을 다시 채운다 (S-702, S-706).
+        RefreshPanels();
     }
 
     private void OnDisable()
@@ -88,6 +89,19 @@ public class UI_LobbyCanvas : UIBase
         waitingRoomPanel.SetActive(false);
     }
 
+    /// <summary>
+    /// Steam 로비에 있고 NGO 연결이 되어 있으면 대기방(슬롯 다시 채움), 아니면 방 만들기 화면(메인 메뉴)을 연다.
+    /// </summary>
+    private void RefreshPanels()
+    {
+        var manager = NetworkManager.Singleton;
+        bool waitingRoom = manager != null &&
+            LobbyReturnRules.ShowsWaitingRoom(steamLobby.IsInLobby, manager.IsServer, manager.IsConnectedClient);
+
+        if (waitingRoom) ActiveWaitingRoomPanel();
+        else ReturnToCreateRoomPanel();
+    }
+
     private void ShowSteamWaitStatus(SteamStartupDecision reason)
     {
         statusText.text = LobbyMessages.ForSteamWait(reason);
@@ -100,8 +114,9 @@ public class UI_LobbyCanvas : UIBase
 
     /// <summary>
     /// 실패 원인을 적은 오류 팝업을 띄우고, 확인을 누르면 방 만들기 화면으로 돌아간다 (S-403).
+    /// 인게임 연결 종료 뒤 돌아온 화면의 원인 팝업도 이것을 쓴다 (S-702).
     /// </summary>
-    private void ShowLobbyError(LobbyFailure failure)
+    public void ShowLobbyError(LobbyFailure failure)
     {
         string message = LobbyMessages.ForFailure(failure);
         var popup = UIManager.Instance != null ? UIManager.Instance.OpenPopup(errorPopup) : null;

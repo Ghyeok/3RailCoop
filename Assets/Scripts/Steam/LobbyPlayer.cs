@@ -62,6 +62,14 @@ public class LobbyPlayer : NetworkBehaviour
         isReady.Value = newReadyState;
     }
 
+    /// <summary>
+    /// 호스트: 인게임에서 대기방으로 돌아갈 때 준비를 해제한다 (S-702, D-027).
+    /// </summary>
+    public void ClearReadyOnServer()
+    {
+        if (IsServer) isReady.Value = false;
+    }
+
     private void OnReadyChanged(bool prevValue, bool newValue)
     {
         Debug.Log($"준비 상태 변경 : {prevValue} -> {newValue}");

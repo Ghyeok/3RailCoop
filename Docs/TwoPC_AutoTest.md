@@ -53,7 +53,7 @@
 | `STEP` | 단계 시작(역할마다 다름) |
 | `STATE` | 두 PC가 같은 순서·내용으로 남겨야 하는 상태. 비교기가 이 줄만 비교한다. |
 | `WARN` | 인자 경고 |
-| `DONE PASS` / `DONE FAIL <사유>` | 끝. 3초 뒤 게임이 종료된다. |
+| `DONE PASS` / `DONE FAIL <사유>` | 끝. 3초 뒤 게임이 종료된다. 단, `DONE FAIL disconnected`는 돌아간 화면을 확인하도록 종료하지 않는다(S-702). |
 
 | 단계 | host | guest | 시간 제한 |
 |------|------|-------|-----------|
@@ -72,16 +72,19 @@
 | `STATE lanes` | 판정한 레일이 바뀔 때마다 `n=1 t=1.060 p1=2 p2=3 merged=false split=-` | 받은 레일 | — |
 | `STATE stage` | `n=1 gameover t=8.316`, `clearing`, `cleared` | 받은 상태 | — |
 | `STATE record` | 시도를 시작할 때와 사망을 기록할 때마다 `n=1 p1=0/1 p2=1/0`(사망/암살) | 받아 표시한 기록 | — |
+| `room` | 판이 남았으면 마지막 시도 1초 뒤 Esc와 같은 경로(`StageController.RequestReturnToRoom`)로 대기방 복귀, 인게임 씬이 내려가고 대기방이 열려 두 플레이어 준비가 꺼질 때까지 대기 | 같은 상태가 될 때까지 대기 | 30초 |
+| `STATE room` | `n=1 members=2 ownReady=false`(n은 끝난 판, 자기 플레이어의 준비가 꺼진 것을 본 뒤 남김) | 같음 | — |
 
 - 시간 초과는 `DONE FAIL timeout <단계>`, 로비 실패(S-403 팝업과 같은 원인)는 `DONE FAIL lobby <원인>`, 처리하지 못한 예외는 `DONE FAIL exception <메시지>`, 시나리오 파일 문제는 `DONE FAIL scenario <사유>`, 인게임 중 연결이 끊기면 `DONE FAIL disconnected`다.
 - `STATE lobby`는 NGO 접속과 Steam 로비 멤버 2명을 모두 확인한 뒤 남긴다(두 갱신의 순서가 정해져 있지 않다).
 - 인게임(S-402): 호스트는 Player1, 게스트는 Player2 입력을 맡는다. 시나리오 시각은 시도마다 출발 시각부터 초 단위이고, 그 시각에 누른 것으로 온라인 입력 경로에 넣는다. `STATE lanes`·`STATE stage`의 `t`는 호스트가 정한 판정 시각(출발 시각 기준)이라 두 PC가 같아야 한다. `split`은 같은 레일일 때 분리하면 각자 갈 레일(`1P,2P`)이다.
 - `attempts`가 2 이상이면 호스트가 게임 오버·클리어 화면 1초 뒤 자동으로 재시도하고, 마지막 시도가 끝나면 `DONE PASS`다.
 - 입력에 `"attempt": n`(1부터 `attempts`까지)을 주면 n번째 시도에만 넣고, 생략하면 모든 시도에 넣는다(S-601).
+- `rounds`(기본 1, 최대 5)는 인게임에 들어가는 판 수다(S-702). 판이 남았으면 `room` 단계로 대기방에 돌아가 `ready`·`start`부터 다시 하고, 판마다 시도 번호·시드·기록이 처음부터다. 마지막 판이 끝나면 `DONE PASS`다.
 - 사망·암살 기록(S-601)은 호스트만 판정한다. `STATE record`는 호스트가 보낸 기록이라 두 PC가 같아야 한다. 같은 충돌에서 두 플레이어가 사망하면 한 명씩 두 줄이 남는다.
 - `Player.log`의 `[NET]` 줄: 게스트는 왕복 시간(10개마다)과 시계 준비, 호스트는 게스트 입력마다 `추가 지연 … OnTime|Late|Dropped|Ignored`를 남긴다. 결과 보고의 지연 통계에 쓴다.
 
-### 시나리오 (S-402, S-601)
+### 시나리오 (S-402, S-601, S-702)
 
 | 이름 | 패턴 | 입력 | 기대 결과 |
 |------|------|------|-----------|
@@ -91,9 +94,10 @@
 | `clear` | 고정 | 고정 스테이지 28사이클을 피하는 입력 18개 | `clearing` → `cleared` |
 | `retry` | 무작위, 시드 402, 2회 | 없음 | `attempt n=1 seed=402`, `n=2 seed=403`, 두 번 게임 오버 |
 | `record` | 고정, 4회 | 시도별 입력(`attempt`). ① 1번 레일 합체 중 1P 분리 ② 2번 레일 합체 중 2P 분리 ③ `clear`와 같은 입력 ④ 1번 레일 합체 유지 | `STATE record`: ① `n=1 p1=0/1 p2=1/0` ② `n=2 p1=1/1 p2=1/1` ③ `n=3`에서 그대로 `cleared` ④ `n=4 p1=0/0 p2=0/0` → 한 명씩 두 줄 뒤 `p1=1/0 p2=1/0` |
+| `return-room` | 고정, 2회 × 2판 (S-702) | `record`의 ①을 1회, ③을 2회로 | 판마다 1회 `gameover`·`p1=0/1 p2=1/0` → R 재시도 → 2회 `cleared` → `STATE room n=1 members=2 ownReady=false` → 2판 `STATE ingame`·`attempt n=1`·`record n=1 p1=0/0 p2=0/0`부터 같은 결과 |
 
-- 기대 결과는 EditMode `AutoTestScenarioPlaybackTests`가 실제 판정 코드와 고정 스테이지로 미리 확인한다(게스트 입력 0·0.05·0.09초 늦음 포함, `record`는 사망·암살 기록까지).
-- 연결 끊김 확인: 시나리오 실행 중 한쪽 게임을 끝내면 남은 쪽은 그 자리에서 멈춰 `Connection lost`를 띄우고(`[NET] 상대와 연결이 끊겼습니다`), 자동 테스트는 `DONE FAIL disconnected`로 끝난다. 이 테스트에서는 이것이 정상이다.
+- 기대 결과는 EditMode `AutoTestScenarioPlaybackTests`가 실제 판정 코드와 고정 스테이지로 미리 확인한다(게스트 입력 0·0.05·0.09초 늦음 포함, `record`·`return-room`은 사망·암살 기록까지).
+- 연결 끊김 확인: 시나리오 실행 중 한쪽 게임을 끝내면 남은 쪽은 그 자리에서 멈춰 `Connection lost`를 띄우고(`[NET] 상대와 연결이 끊겼습니다`), 3초 뒤 호스트는 대기방, 게스트는 메인 메뉴(방 만들기 화면)로 돌아가 원인 팝업을 띄운다(S-702, D-027, `연결이 끊겨 3초 뒤 돌아갑니다.` → `대기방으로 돌아왔습니다.`/`메인 메뉴로 돌아왔습니다.`). 자동 테스트는 `STEP returned screen=room|menu inLobby=… players=…`를 남기고 `DONE FAIL disconnected`로 끝나며 게임을 종료하지 않는다. 이 테스트에서는 이것이 정상이다. 확인이 끝나면 창을 닫는다.
   - 끊김은 Steam 연결로 감지한다. 창 닫기(`(Get-Process -Id <PID>).CloseMainWindow()`)로 끝내면 대개 바로 감지하지만, 강제 종료(`Stop-Process -Force`)나 네트워크 단절은 Steam 연결 시간 초과(기본 10초, 바꾸지 않음) 뒤에 감지한다. 그동안 남은 쪽은 상대 입력 없이 계속 진행한다. 확인할 때는 창 닫기를 쓴다.
   - 멈춘 화면 캡처는 끊김 로그 줄을 본 직후가 아니라 0.5~1초 뒤에 찍는다(화면 갱신 전에 찍으면 문구가 빠진다).
 

@@ -125,6 +125,26 @@ public class InGameSceneSetupTests
     }
 
     [Test]
+    public void Scene_HasNoLobbyOrNetworkSingletons()
+    {
+        // S-702: 인게임 씬은 LobbyScene에 Additive로 더해지므로, 불러오고 내려도 NetworkManager·SteamBootstrap·SteamLobby·흐름이 하나씩이다.
+        Assert.IsEmpty(FindInScene<Unity.Netcode.NetworkManager>(), "NetworkManager");
+        Assert.IsEmpty(FindInScene<SteamBootstrap>(), "SteamBootstrap");
+        Assert.IsEmpty(FindInScene<SteamLobby>(), "SteamLobby");
+        Assert.IsEmpty(FindInScene<InGameSceneFlow>(), "InGameSceneFlow");
+        Assert.IsEmpty(FindInScene<UIManager>(), "UIManager");
+        Assert.IsEmpty(FindInScene<UnityEngine.EventSystems.EventSystem>(), "EventSystem");
+    }
+
+    [Test]
+    public void Scene_HasNoInScenePlacedNetworkObjects()
+    {
+        // S-702: 동기화는 이름 있는 메시지로 하므로 인게임 씬에 NetworkObject를 두지 않는다. 두면 호스트가 씬을 먼저 내리며
+        // 디스폰을 보내, 게스트에서 그 오브젝트만 씬보다 먼저 파괴되어 카메라·라벨이 파괴된 플레이어를 본다(2PC에서 발견).
+        Assert.IsEmpty(FindInScene<Unity.Netcode.NetworkObject>().Select(networkObject => networkObject.name));
+    }
+
+    [Test]
     public void Spawner_UsesCoopControllerAsStageClock()
     {
         // S-402: 장애물 생성 시각·위치를 전진과 같은 시계로 계산해 두 PC가 같은 위치에 만든다.

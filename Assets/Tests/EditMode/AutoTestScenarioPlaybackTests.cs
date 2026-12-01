@@ -79,7 +79,7 @@ public class AutoTestScenarioPlaybackTests
     [Test]
     public void RepoScenarios_AreValid()
     {
-        foreach (string name in new[] { "connect", "merge-split", "cross", "clear", "retry", "record" })
+        foreach (string name in new[] { "connect", "merge-split", "cross", "clear", "retry", "record", "return-room" })
         {
             AutoTestScenario scenario = LoadScenario(name);
             Assert.AreEqual(name, scenario.Name);
@@ -89,6 +89,35 @@ public class AutoTestScenarioPlaybackTests
         Assert.AreEqual(2, retry.Attempts);
         Assert.AreEqual(ObstacleSpawner.PatternOrder.Random, retry.PatternOrder);
         Assert.AreEqual(402, retry.Seed);
+    }
+
+    [TestCase(0f)]
+    [TestCase(0.05f)]
+    [TestCase(0.09f)]
+    public void ReturnRoom_EachRound_GameOverThenClear(float guestDelay)
+    {
+        // S-702: 판마다 1회 게임 오버(1P 분리 암살) → R 재시도 → 2회 클리어 뒤 호스트가 대기방으로 돌아간다.
+        // 다음 판은 새 인게임 씬이라 기록이 0부터이므로 판마다 같은 결과다.
+        AutoTestScenario scenario = LoadScenario("return-room");
+        Assert.AreEqual(ObstacleSpawner.PatternOrder.Fixed, scenario.PatternOrder);
+        Assert.AreEqual(2, scenario.Attempts);
+        Assert.AreEqual(2, scenario.Rounds);
+        float endTime = stage.ClearTime + 1f;
+
+        for (int round = 1; round <= scenario.Rounds; round++)
+        {
+            var record = new KillDeathRecord(stage.AssassinationWindow);
+
+            Playback first = Play(scenario, guestDelay, endTime, attempt: 1, record: record);
+            Assert.AreEqual(8, first.CollisionCycle, $"판 {round}");
+            CollectionAssert.AreEquivalent(new[] { 1 }, first.DeadPlayers);
+            AssertRecord(record, 0, 1, 1, 0);
+
+            record.StartNextAttempt(false);
+            Playback second = Play(scenario, guestDelay, endTime, attempt: 2, record: record);
+            Assert.IsNull(second.CollisionTime, $"판 {round}: 사이클 {second.CollisionCycle}에서 {second.CollisionTime:0.000}초에 부딪힘");
+            AssertRecord(record, 0, 1, 1, 0);
+        }
     }
 
     [TestCase(0f)]

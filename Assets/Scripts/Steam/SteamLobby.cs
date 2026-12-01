@@ -287,8 +287,11 @@ public class SteamLobby : MonoBehaviour
     {
         if (NetworkManager.Singleton.IsServer && CheckAllPlayerReady())
         {
-            NetworkManager.Singleton.SceneManager.LoadScene("InGameScene", LoadSceneMode.Single);
-            // TODO : 실제 게임 시작 로직
+            // LobbyScene을 남겨 두고 인게임 씬을 더한다. 이 컴포넌트와 Steam 로비·연결 종료 처리가 인게임 동안에도 살아 있고,
+            // 대기방 복귀는 인게임 씬을 내리는 것이다 (S-702, InGameSceneFlow).
+            var status = NetworkManager.Singleton.SceneManager.LoadScene(InGameSceneFlow.IN_GAME_SCENE, LoadSceneMode.Additive);
+            if (status != SceneEventProgressStatus.Started)
+                Debug.LogError($"인게임 씬을 불러오지 못했습니다: {status}");
         }
         else
         {

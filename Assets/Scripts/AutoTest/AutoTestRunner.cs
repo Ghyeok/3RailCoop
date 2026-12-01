@@ -15,11 +15,13 @@ using UnityEngine.SceneManagement;
 /// 단계마다 [AUTOTEST] 줄을 남긴 뒤 DONE PASS|FAIL로 끝나면 게임을 종료한다.
 /// 시나리오는 빌드 옆 AutoTest/&lt;이름&gt;.json이다. 인게임에서는 시도마다 자기 플레이어 입력을 출발 시각 기준으로
 /// 온라인 입력 경로에 넣고, 호스트가 판정한 레일·스테이지 상태(S-402)와 사망·암살 기록(S-601)을 STATE 줄로 남긴다.
+/// 판(rounds)이 남았으면 호스트가 대기방으로 돌아가고 두 PC가 대기방·준비 해제를 STATE 줄로 남긴 뒤 다시 시작한다 (S-702).
+/// 인게임 중 연결이 끊기면 남은 쪽은 돌아간 화면을 STEP 줄로 남기고 DONE FAIL disconnected로 끝나며, 화면을 확인하도록 종료하지 않는다.
 /// </summary>
 public class AutoTestRunner : MonoBehaviour
 {
     private const string SCENARIO_FOLDER = "AutoTest";
-    private const string IN_GAME_SCENE = "InGameScene";
+    private const string IN_GAME_SCENE = InGameSceneFlow.IN_GAME_SCENE;
     private const int PLAYER_COUNT = 2;
 
     private const double STEAM_TIMEOUT_SECONDS = 60;
@@ -32,6 +34,8 @@ public class AutoTestRunner : MonoBehaviour
     private const double START_TIMEOUT_SECONDS = 60;
     private const double ATTEMPT_START_TIMEOUT_SECONDS = 60;
     private const double PLAY_TIMEOUT_SECONDS = 300;
+    private const double ROOM_TIMEOUT_SECONDS = 30;
+    private const double DISCONNECT_RETURN_TIMEOUT_SECONDS = 15;
     private const float RETRY_DELAY_SECONDS = 1f;
     private const float QUIT_DELAY_SECONDS = 3f;
 
@@ -49,6 +53,7 @@ public class AutoTestRunner : MonoBehaviour
     private bool finished;
     private AutoTestScenario scenario;
     private InGameNetwork inGameNetwork;
+    private StageController stage;
     private string inGameFailure;
     private readonly Dictionary<int, double> attemptStartTimes = new Dictionary<int, double>();
 
@@ -77,12 +82,16 @@ public class AutoTestRunner : MonoBehaviour
 
     /// <summary>
     /// 인게임 씬의 Awake 직후(Start·Update 전)에 STATE 줄 이벤트를 구독한다. 첫 시도는 게스트 준비 직후에 시작될 수 있어
-    /// 단계 진행을 기다리지 않는다 (S-402).
+    /// 단계 진행을 기다리지 않는다 (S-402). 판마다 새로 불린 인게임 씬을 구독한다 (S-702).
     /// </summary>
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != IN_GAME_SCENE || inGameNetwork != null)
+        if (scene.name != IN_GAME_SCENE)
             return;
+
+        UnsubscribeInGame();
+        inGameNetwork = null;
+        attemptStartTimes.Clear();
 
         // 레일은 CoopController.Awake에서 시작 레일로 정해진다. 시도 STATE 줄보다 먼저 남긴다.
         var coop = FindFirstObjectByType<CoopController>();
@@ -108,7 +117,7 @@ public class AutoTestRunner : MonoBehaviour
 
         // 시도마다 넣을 입력 수(시도를 지정한 입력이 있으면 시도마다 다르다, S-601).
         string inputCounts = string.Join(",", Enumerable.Range(1, scenario.Attempts).Select(n => scenario.InputsFor(args.Role, n).Count));
-        Log("STEP", $"scenario {scenario.Name} inputs={inputCounts} attempts={scenario.Attempts}");
+        Log("STEP", $"scenario {scenario.Name} inputs={inputCounts} attempts={scenario.Attempts} rounds={scenario.Rounds}");
         yield return args.Role == AutoTestRole.Host ? RunHost() : RunGuest();
     }
 
@@ -148,26 +157,60 @@ public class AutoTestRunner : MonoBehaviour
         if (finished) yield break;
 
         LogLobbyState();
-        yield return Ready();
-        if (finished) yield break;
-
-        // 첫 시도는 게스트 준비 직후에 시작될 수 있으므로 인게임 씬을 불러오기 전에 패턴 순서·시드를 정해 둔다 (S-402).
-        InGameNetwork.SetPatternOverrideForNextInGame(scenario.PatternOrder, scenario.Seed);
-
-        var sceneManager = NetworkManager.Singleton.SceneManager;
-        sceneManager.OnLoadEventCompleted += OnLoadEventCompleted;
-        steamLobby.StartGame();
-        yield return Wait("start", START_TIMEOUT_SECONDS, () => sceneLoadCompleted);
-        sceneManager.OnLoadEventCompleted -= OnLoadEventCompleted;
-        if (finished) yield break;
-
-        if (sceneLoadTimedOutClients)
+        for (int round = 1; round <= scenario.Rounds; round++)
         {
-            Finish(false, "start client-timeout");
-            yield break;
+            if (round > 1)
+            {
+                yield return WaitForRoom(round - 1);
+                if (finished) yield break;
+            }
+
+            yield return Ready();
+            if (finished) yield break;
+
+            // 첫 시도는 게스트 준비 직후에 시작될 수 있으므로 인게임 씬을 불러오기 전에 패턴 순서·시드를 정해 둔다 (S-402).
+            InGameNetwork.SetPatternOverrideForNextInGame(scenario.PatternOrder, scenario.Seed);
+
+            sceneLoadCompleted = false;
+            sceneLoadTimedOutClients = false;
+            var sceneManager = NetworkManager.Singleton.SceneManager;
+            sceneManager.OnLoadEventCompleted += OnLoadEventCompleted;
+            steamLobby.StartGame();
+            yield return Wait("start", START_TIMEOUT_SECONDS, () => sceneLoadCompleted);
+            sceneManager.OnLoadEventCompleted -= OnLoadEventCompleted;
+            if (finished) yield break;
+
+            if (sceneLoadTimedOutClients)
+            {
+                Finish(false, "start client-timeout");
+                yield break;
+            }
+
+            yield return RunInGame();
+            if (finished) yield break;
+
+            // 판이 남았으면 게임 오버·클리어 화면에서 Esc와 같은 경로로 두 PC를 대기방으로 돌린다 (S-702).
+            if (round < scenario.Rounds)
+            {
+                yield return new WaitForSecondsRealtime(RETRY_DELAY_SECONDS);
+                if (finished) yield break;
+
+                // 기다리는 동안 끊겼으면 복귀 요청은 거절되므로 끊김 경로로 끝낸다.
+                if (inGameFailure != null)
+                {
+                    yield return FinishInGameFailure();
+                    yield break;
+                }
+
+                if (!stage.RequestReturnToRoom())
+                {
+                    Finish(false, $"return-room refused state={stage.State}");
+                    yield break;
+                }
+            }
         }
 
-        yield return RunInGame();
+        Finish(true, null);
     }
 
     private IEnumerator RunGuest()
@@ -185,13 +228,79 @@ public class AutoTestRunner : MonoBehaviour
         if (finished) yield break;
 
         LogLobbyState();
-        yield return Ready();
+        for (int round = 1; round <= scenario.Rounds; round++)
+        {
+            if (round > 1)
+            {
+                yield return WaitForRoom(round - 1);
+                if (finished) yield break;
+            }
+
+            yield return Ready();
+            if (finished) yield break;
+
+            yield return Wait("start", START_TIMEOUT_SECONDS, () => SceneManager.GetActiveScene().name == IN_GAME_SCENE);
+            if (finished) yield break;
+
+            yield return RunInGame();
+            if (finished) yield break;
+        }
+
+        Finish(true, null);
+    }
+
+    /// <summary>
+    /// 호스트가 해제한 자기 플레이어의 준비가 꺼진 것을 보고, 인게임 씬이 내려가 대기방 화면이 열릴 때까지 기다린다 (S-702).
+    /// 상대 플레이어의 준비는 보지 않는다. 먼저 돌아온 쪽이 바로 다시 준비하면 상대 PC에는 꺼진 상태가 전달되지 않을 수 있어서다.
+    /// 자기 준비는 이 단계가 끝난 뒤에만 다시 켜므로 꺼진 순간을 놓치지 않는다. 두 PC가 같은 줄을 남긴다.
+    /// </summary>
+    private IEnumerator WaitForRoom(int round)
+    {
+        bool ownReadyCleared = false;
+        yield return Wait("room", ROOM_TIMEOUT_SECONDS, () =>
+        {
+            LobbyPlayer local = LocalLobbyPlayer();
+            if (local != null && !local.isReady.Value)
+                ownReadyCleared = true;
+
+            return ownReadyCleared && !SceneManager.GetSceneByName(IN_GAME_SCENE).isLoaded && IsWaitingRoomOpen() &&
+                LobbyPlayers().Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT;
+        });
         if (finished) yield break;
 
-        yield return Wait("start", START_TIMEOUT_SECONDS, () => SceneManager.GetActiveScene().name == IN_GAME_SCENE);
-        if (finished) yield break;
+        Log(AutoTestLog.STATE, $"room n={round} members={LobbyMemberCount()} ownReady=false");
+    }
 
-        yield return RunInGame();
+    private static bool IsWaitingRoomOpen()
+    {
+        var canvas = FindFirstObjectByType<UI_LobbyCanvas>();
+        return canvas != null && canvas.IsWaitingRoomOpen;
+    }
+
+    /// <summary>
+    /// 인게임 중 연결이 끊겼을 때: 남은 쪽이 돌아간 화면(호스트 대기방, 게스트 메인 메뉴)을 STEP 줄로 남기고 DONE FAIL로 끝낸다.
+    /// 사람이 돌아간 화면과 팝업을 확인하도록 게임은 종료하지 않는다 (S-702, D-027).
+    /// </summary>
+    private IEnumerator FinishInGameFailure()
+    {
+        yield return LogReturnAfterDisconnect();
+        Finish(false, inGameFailure, quit: false);
+    }
+
+    /// <summary>인게임 씬이 내려가고 로비 캔버스가 다시 켜질 때까지 기다린 뒤, 열린 화면을 남긴다.</summary>
+    private IEnumerator LogReturnAfterDisconnect()
+    {
+        double deadline = Now + DISCONNECT_RETURN_TIMEOUT_SECONDS;
+        UI_LobbyCanvas canvas = null;
+        while (Now < deadline)
+        {
+            canvas = SceneManager.GetSceneByName(IN_GAME_SCENE).isLoaded ? null : FindFirstObjectByType<UI_LobbyCanvas>();
+            if (canvas != null) break;
+            yield return null;
+        }
+
+        string screen = canvas == null ? "timeout" : canvas.IsWaitingRoomOpen ? "room" : "menu";
+        Log("STEP", $"returned screen={screen} inLobby={steamLobby.IsInLobby.ToString().ToLowerInvariant()} players={LobbyPlayers().Count}");
     }
 
     private IEnumerator PrepareSteamAndPeer()
@@ -249,7 +358,7 @@ public class AutoTestRunner : MonoBehaviour
         yield return null;
 
         var coop = FindFirstObjectByType<CoopController>();
-        var stage = FindFirstObjectByType<StageController>();
+        stage = FindFirstObjectByType<StageController>();
         if (coop == null || stage == null || inGameNetwork == null)
         {
             Finish(false, "ingame no-controller");
@@ -293,8 +402,6 @@ public class AutoTestRunner : MonoBehaviour
                 stage.Retry();
             }
         }
-
-        Finish(true, null);
     }
 
     private void SubscribeInGame()
@@ -371,7 +478,7 @@ public class AutoTestRunner : MonoBehaviour
 
             if (inGameFailure != null)
             {
-                Finish(false, inGameFailure);
+                yield return FinishInGameFailure();
                 yield break;
             }
 
@@ -487,14 +594,15 @@ public class AutoTestRunner : MonoBehaviour
         sceneLoadCompleted = true;
     }
 
-    private void Finish(bool passed, string reason)
+    private void Finish(bool passed, string reason, bool quit = true)
     {
         if (finished)
             return;
 
         finished = true;
         Log("DONE", passed ? "PASS" : $"FAIL {reason}");
-        StartCoroutine(QuitAfterDelay());
+        if (quit)
+            StartCoroutine(QuitAfterDelay());
     }
 
     private static IEnumerator QuitAfterDelay()
