@@ -270,7 +270,7 @@
   - 테스트:
     - 늦은 입력 반영·폐기 규칙은 S-202의 EditMode 테스트로 회귀 확인
     - [수동] 온라인: 두 PC에서 이동·합체·분리·충돌·게임 상태가 일치한다.
-  - 메모: 공통 시간은 NGO 서버 시계(`NetworkManager.ServerTime`)를 쓴다. 전송 여유(처음 값 0.06초)와 늦은 입력 한도(처음 값 0.1초)를 실제 연결로 조정한다. 게스트가 자기 이동을 늦게 보는 문제를 누르자마자 소리·표시로 먼저 알려 주는 연출(위치는 바꾸지 않음)로 보완할지 이 항목에서 정한다 (D-018).
+  - 메모: 공통 시간은 NGO 서버 시계(`NetworkManager.ServerTime`)를 쓴다. 전송 여유(처음 값 0.06초)와 늦은 입력 한도(처음 값 0.1초)를 실제 연결로 조정한다. 게스트가 자기 이동을 늦게 보는 문제를 누르자마자 소리·표시로 먼저 알려 주는 연출(위치는 바꾸지 않음)로 보완할지 이 항목에서 정한다 (D-018). S-801 자동 테스트 모드의 시나리오 입력(역할별로 나눈 `(시각, 플레이어, 입력)`)을 이 항목의 네트워크 입력 경로에 연결하고, 두 PC의 `[AUTOTEST] STATE` 줄 비교로 [수동] 검증을 돕는다.
   - 선행: S-302, S-202
   - 상태: 후보
   - 결과: —
@@ -473,6 +473,7 @@
     - EditMode: 인자 해석(대소문자 경고 포함, 개발 빌드가 아니면 끔), 친구 이름 찾기(없음·하나·여럿), 시나리오 JSON 해석과 잘못된 시나리오 거부, 역할별 입력 시각표 분리, 단계 시간 제한 판정, `[AUTOTEST]` 줄 비교기.
     - [수동] 첫 1회는 사람이 지켜보며 A `-autotestRole host`, B `-autotestRole guest`로 실행 → 클릭 없이 로비 생성·참가·준비·인게임 진입·`DONE PASS`까지 진행되는지, 인자 없이 실행하면 기존 화면 그대로인지 확인한다. 이어서 두 PC Claude 세션이 메시지로 같은 흐름을 사람 없이 한 번 더 돌린다.
   - 메모: 사용자가 ①(Claude 세션 간 메시지 협업)+②(게임 자동 테스트 모드) 조합을 골랐다(2026-12-01). 사용자 결정(2026-12-01): 새 섹션 M8에 두고 착수 순서에 `테스트 도구` 줄을 따로 만든다, 상대는 친구 이름 인자로 지정한다, 개발 빌드에서만 동작한다. Steam 로그인·친구 관계 준비와 최종 승인은 사람이 한다. 화면 표시(라벨·Material 등)는 캡처로 보조만 한다.
+  - 메모: 착수 때 정함(2026-12-01). S-801은 이후 2PC 항목이 쓸 자동 테스트 기반이다. 입력 재생은 시나리오 해석·검증·역할별 분리까지 만들고, 게임 입력 경로에 넣는 연결은 S-402에서 한다. 비교기는 A의 Unity 에디터에서 `unity command script eval`로 실행한다(사용자 선택).
   - 선행: S-401, S-403, S-701
-  - 상태: 대기
-  - 결과: —
+  - 상태: 보고됨
+  - 결과: (2026-12-01 보고) 순수 C# `AutoTestArgs`(인자 해석, 개발 빌드만, 이름 대소문자·값·중복·시나리오 경로 검사)·`AutoTestPeerFinder`(친구 프로필 이름 정확히 한 명)·`AutoTestScenario`(JSON 해석·검증, 호스트 Player1·게스트 Player2 입력 분리)·`AutoTestStepTimer`(단계 시간 제한)·`AutoTestLogComparer`(STATE 줄 비교, DONE 결과). `AutoTestRunner`가 실행 인자로 켜져 기존 `SteamLobby` 진입점(방 만들기·`SendInvite`·`JoinLobby`·준비·`StartGame`)으로 진행하고, 게스트는 친구 게임 정보의 로비에서 호스트 Steam ID 로비 데이터가 보이면 참가한다. 단계마다 `[AUTOTEST]` 줄, 시간 초과·로비 실패·처리하지 못한 예외는 `DONE FAIL`, 끝나면 3초 뒤 종료. `SteamLobby`에 `CurrentLobbyId`·`JoinLobby`·`SendInvite`(public)·`HOST_STEAM_ID_KEY`(public), `CoopController`에 `Player1Lane`·`Player2Lane`. 개발 빌드는 루트 `AutoTest/*.json`을 exe 옆으로 복사(`AutoTestBuildCopy`), 기본 시나리오 `connect`. 절차 문서 `Docs/TwoPC_AutoTest.md`. EditMode 346/346, PlayMode 51/51. 코드 리뷰(high) 1차 important 2(게스트가 호스트 로비 데이터 전에 참가, 친구 이름 늦게 도착)·nit 5, 재리뷰 important 2(Steam 멤버 수 경쟁, 예외 시 DONE 없음)·nit 5 중 important 전부와 범위 안 nit 반영, `JoinLobby` busy 경고는 먼저 시작된 참가 경로가 실패를 알리므로 미수정. [수동] 통과(2026-12-01, `Build/S-801/Dev` 개발 빌드): 1회차는 사람이 지켜보며 A host·B guest를 클릭 없이 로비 생성·참가·준비·인게임 진입·양쪽 `DONE PASS`·자동 종료, 비교기 `STATE 3줄 일치`(첫 시도는 B 명령에 `-autotestRole`이 빠져 `WARN`만 남고 자동 모드가 꺼짐, B 세션이 로그로 원인 확인). 2회차는 두 Claude 세션이 메시지(`RUN`·`STARTED`·`RESULT`)로 사람 없이 같은 흐름 통과, 비교기 `STATE 3줄 일치`. 인자 없이 실행하면 A·B 모두 기존 화면이고 `[AUTOTEST]` 줄 0개.

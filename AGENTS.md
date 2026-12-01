@@ -14,6 +14,7 @@ Unity 기반 Steam 2인 협동 게임 (3 Rail Coop). Unity 6000.3.8f1, Netcode f
 | `Docs/HANDOFF.md` | 세션·컨텍스트가 초기화되어도 작업을 이어가기 위한 현재 상태 스냅샷 | 아래 'HANDOFF 갱신' 참고 |
 | `Docs/Game_Design.md` | 게임 기획 (무엇을 만드는가) | 기획 규칙이 바뀔 때 |
 | `Docs/Notion_Writing_Guide.md` | Notion 개발 일지 작성 기준 | Notion 문서 작성 시 |
+| `Docs/TwoPC_AutoTest.md` | 2PC 자동 검증 절차 (자동 테스트 모드 실행 인자, 두 PC Claude 세션의 역할·메시지·로그 비교) | 2PC [수동] 항목을 두 세션이 진행할 때 참고, 절차가 바뀔 때 갱신 |
 
 - 레포의 문서를 기준(source of truth)으로 한다. Notion 원본 기획서와 달라도 레포 문서를 따른다.
 - SPEC 항목은 `Game_Design.md`의 섹션을 기획 근거로 참조한다. 기획과 SPEC·구현이 충돌하면 사용자에게 확인하고 결과를 DECISION에 기록한다.
