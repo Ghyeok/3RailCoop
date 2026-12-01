@@ -9,6 +9,7 @@ using UnityEngine.InputSystem;
 /// 사망·암살 기록(<see cref="KillDeathRecord"/>)과 진행 바(<see cref="StageProgress"/>)를 상단 UI에 표시한다 (D-015).
 /// 온라인(S-402, D-024)에서는 호스트만 충돌·게임 오버·클리어를 판정해 알리고, 게스트는 받은 상태를 따른다.
 /// 재시도는 호스트만 하며 두 PC가 호스트가 정한 출발 시각에 함께 다시 출발한다.
+/// 사망·암살 기록도 호스트만 판정하고, 게스트는 호스트가 보낸 횟수를 그대로 표시한다 (S-601).
 /// </summary>
 public class StageController : MonoBehaviour
 {
@@ -47,6 +48,9 @@ public class StageController : MonoBehaviour
 
     private OnlineRole role = OnlineRole.Local;
     private InGameNetwork network;
+
+    // 이 PC가 시작한 온라인 시도 수. 호스트는 시도 번호를 1부터 차례로 정해 두 PC 모두 시도마다 BeginOnlineAttempt를 부르므로,
+    // 지금 시도 번호와 같다(게스트가 받은 기록의 시도 확인에 쓴다).
     private int onlineAttemptCount;
     private bool connectionLost;
 
@@ -59,6 +63,9 @@ public class StageController : MonoBehaviour
 
     /// <summary>호스트가 게임 오버·클리어 확정·클리어 화면을 정하면 위치를 계산한 시각과 함께 알린다 (게스트에 보냄, S-402).</summary>
     public event Action<StageSyncKind, double> StageJudged;
+
+    /// <summary>호스트가 사망을 기록해 사망·암살 횟수가 정해졌을 때 (게스트에 보냄, S-601). 같은 충돌의 두 번째 사망은 게임 오버를 알린 뒤에 온다.</summary>
+    public event Action<KillDeathSnapshot> RecordJudged;
 
     private void Awake()
     {
@@ -238,6 +245,18 @@ public class StageController : MonoBehaviour
     }
 
     /// <summary>
+    /// 게스트: 호스트가 판정한 사망·암살 횟수를 그대로 표시한다 (S-601). 지금 시도의 기록이 아니면 버리고 false를 반환한다.
+    /// </summary>
+    public bool ApplyHostRecord(int attempt, KillDeathSnapshot snapshot)
+    {
+        if (!enabled || connectionLost || role != OnlineRole.Guest || attempt != onlineAttemptCount) return false;
+
+        record.Apply(snapshot);
+        UpdateRecordTexts();
+        return true;
+    }
+
+    /// <summary>
     /// 상대와 연결이 끊겼다 (S-702 전 임시 동작, D-024). 그 자리에서 전진·장애물 생성·입력·재시도를 멈추고 `Connection lost`를 띄운다.
     /// 클리어가 확정된 뒤였으면 장애물이 사라지기를 기다리지 않고 바로 클리어로 처리한다.
     /// </summary>
@@ -341,7 +360,11 @@ public class StageController : MonoBehaviour
 
         int player = Array.IndexOf(playerHitboxes, hitbox);
         record.AssassinationWindowSeconds = assassinationWindowSeconds;
-        if (player >= 0 && player < KillDeathRecord.PLAYER_COUNT && record.RecordDeath(time, player)) UpdateRecordTexts();
+        if (player >= 0 && player < KillDeathRecord.PLAYER_COUNT && record.RecordDeath(time, player))
+        {
+            UpdateRecordTexts();
+            if (role == OnlineRole.Host) RecordJudged?.Invoke(record.Snapshot());
+        }
 
         if (!run.ReportCollision(time)) return;
 

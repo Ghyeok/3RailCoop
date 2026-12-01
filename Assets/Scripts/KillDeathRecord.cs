@@ -31,6 +31,21 @@ public class KillDeathRecord
     public int GetDeaths(int player) => deaths[player];
     public int GetKills(int player) => kills[player];
 
+    /// <summary>지금 횟수 (온라인 호스트가 게스트에 보낸다, S-601).</summary>
+    public KillDeathSnapshot Snapshot()
+    {
+        return new KillDeathSnapshot(deaths[0], kills[0], deaths[1], kills[1]);
+    }
+
+    /// <summary>게스트: 호스트가 보낸 횟수를 그대로 쓴다. 게스트는 사망·암살을 판정하지 않는다 (S-601).</summary>
+    public void Apply(KillDeathSnapshot snapshot)
+    {
+        deaths[0] = snapshot.Player1Deaths;
+        kills[0] = snapshot.Player1Kills;
+        deaths[1] = snapshot.Player2Deaths;
+        kills[1] = snapshot.Player2Kills;
+    }
+
     /// <summary>
     /// 한 판정 시각의 분리·이동 결과(<see cref="CoopLanes.Step"/>)를 반영한다. 나중에 누른 분리는 CoopLanes가 무시해 여기에 오지 않는다.
     /// </summary>
@@ -94,4 +109,33 @@ public class KillDeathRecord
     {
         return 1 - player;
     }
+}
+
+/// <summary>두 플레이어의 사망·암살 횟수 (S-601). 온라인에서 호스트가 판정한 기록을 게스트에 보낼 때 쓴다.</summary>
+public readonly struct KillDeathSnapshot : System.IEquatable<KillDeathSnapshot>
+{
+    public readonly int Player1Deaths;
+    public readonly int Player1Kills;
+    public readonly int Player2Deaths;
+    public readonly int Player2Kills;
+
+    public KillDeathSnapshot(int player1Deaths, int player1Kills, int player2Deaths, int player2Kills)
+    {
+        Player1Deaths = player1Deaths;
+        Player1Kills = player1Kills;
+        Player2Deaths = player2Deaths;
+        Player2Kills = player2Kills;
+    }
+
+    public bool Equals(KillDeathSnapshot other)
+    {
+        return Player1Deaths == other.Player1Deaths && Player1Kills == other.Player1Kills
+            && Player2Deaths == other.Player2Deaths && Player2Kills == other.Player2Kills;
+    }
+
+    public override bool Equals(object obj) => obj is KillDeathSnapshot other && Equals(other);
+
+    public override int GetHashCode() => (((Player1Deaths * 397) ^ Player1Kills) * 397 ^ Player2Deaths) * 397 ^ Player2Kills;
+
+    public override string ToString() => $"p1={Player1Deaths}/{Player1Kills} p2={Player2Deaths}/{Player2Kills}";
 }

@@ -121,6 +121,33 @@ public class InGameMessageCodecTests
         Assert.AreEqual(33.25, stage.Time);
     }
 
+    [Test]
+    public void Record_KeepsAttemptAndCounts()
+    {
+        // S-601
+        var counts = new KillDeathSnapshot(3, 1, 2, 4);
+        InGameMessage record = RoundTrip(InGameMessage.RecordState(5, counts));
+
+        Assert.AreEqual(InGameMessageType.Record, record.Type);
+        Assert.AreEqual(5, record.Attempt);
+        Assert.AreEqual(counts, record.Record);
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void Record_NegativeCount_IsRejected(int countIndex)
+    {
+        // 종류, 시도 번호(int), 횟수 int 4개.
+        var bytes = new byte[1 + 4 + 16];
+        bytes[0] = (byte)InGameMessageType.Record;
+        Assert.IsTrue(TryReadBytes(bytes, out _), "0회는 읽힌다");
+
+        for (int i = 0; i < 4; i++) bytes[5 + countIndex * 4 + i] = 0xFF;
+        Assert.IsFalse(TryReadBytes(bytes, out _), "-1회는 버린다");
+    }
+
     [TestCase(0, 3, 0, 0, 0, TestName = "LaneZero")]
     [TestCase(1, 4, 0, 0, 0, TestName = "LaneFour")]
     [TestCase(2, 2, 1, 0, 0, TestName = "SameLaneWithoutFlag")]

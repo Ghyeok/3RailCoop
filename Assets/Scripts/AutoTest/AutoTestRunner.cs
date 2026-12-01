@@ -14,7 +14,7 @@ using UnityEngine.SceneManagement;
 /// 기존 SteamLobby 진입점으로 방 만들기·초대·참가·준비·시작을 클릭 없이 진행하고,
 /// 단계마다 [AUTOTEST] 줄을 남긴 뒤 DONE PASS|FAIL로 끝나면 게임을 종료한다.
 /// 시나리오는 빌드 옆 AutoTest/&lt;이름&gt;.json이다. 인게임에서는 시도마다 자기 플레이어 입력을 출발 시각 기준으로
-/// 온라인 입력 경로에 넣고, 호스트가 판정한 레일·스테이지 상태를 STATE 줄로 남긴다 (S-402).
+/// 온라인 입력 경로에 넣고, 호스트가 판정한 레일·스테이지 상태(S-402)와 사망·암살 기록(S-601)을 STATE 줄로 남긴다.
 /// </summary>
 public class AutoTestRunner : MonoBehaviour
 {
@@ -106,7 +106,9 @@ public class AutoTestRunner : MonoBehaviour
             yield break;
         }
 
-        Log("STEP", $"scenario {scenario.Name} inputs={scenario.InputsFor(args.Role).Count} attempts={scenario.Attempts}");
+        // 시도마다 넣을 입력 수(시도를 지정한 입력이 있으면 시도마다 다르다, S-601).
+        string inputCounts = string.Join(",", Enumerable.Range(1, scenario.Attempts).Select(n => scenario.InputsFor(args.Role, n).Count));
+        Log("STEP", $"scenario {scenario.Name} inputs={inputCounts} attempts={scenario.Attempts}");
         yield return args.Role == AutoTestRole.Host ? RunHost() : RunGuest();
     }
 
@@ -260,10 +262,10 @@ public class AutoTestRunner : MonoBehaviour
             yield break;
         }
 
-        IReadOnlyList<AutoTestInput> inputs = scenario.InputsFor(args.Role);
         for (int attempt = 1; attempt <= scenario.Attempts; attempt++)
         {
             int current = attempt;
+            IReadOnlyList<AutoTestInput> inputs = scenario.InputsFor(args.Role, current);
             yield return Wait($"attempt {current}", ATTEMPT_START_TIMEOUT_SECONDS,
                 () => inGameNetwork.Attempt >= current && coop.AttemptStartTime.HasValue);
             if (finished) yield break;
@@ -300,6 +302,7 @@ public class AutoTestRunner : MonoBehaviour
         inGameNetwork.AttemptStarted += OnAttemptStarted;
         inGameNetwork.LanesSynced += OnLanesSynced;
         inGameNetwork.StageSynced += OnStageSynced;
+        inGameNetwork.RecordSynced += OnRecordSynced;
         inGameNetwork.Disconnected += OnInGameDisconnected;
     }
 
@@ -310,6 +313,7 @@ public class AutoTestRunner : MonoBehaviour
         inGameNetwork.AttemptStarted -= OnAttemptStarted;
         inGameNetwork.LanesSynced -= OnLanesSynced;
         inGameNetwork.StageSynced -= OnStageSynced;
+        inGameNetwork.RecordSynced -= OnRecordSynced;
         inGameNetwork.Disconnected -= OnInGameDisconnected;
     }
 
@@ -330,6 +334,11 @@ public class AutoTestRunner : MonoBehaviour
     private void OnStageSynced(int attempt, StageSyncKind kind, double time)
     {
         Log(AutoTestLog.STATE, $"stage n={attempt} {kind.ToString().ToLowerInvariant()} t={RelativeTime(attempt, time)}");
+    }
+
+    private void OnRecordSynced(int attempt, KillDeathSnapshot record)
+    {
+        Log(AutoTestLog.STATE, $"record n={attempt} {record}");
     }
 
     private void OnInGameDisconnected()

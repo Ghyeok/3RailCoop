@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 /// 저장소의 S-402 자동 테스트 시나리오를 실제 판정 코드(<see cref="CoopInputTimeline"/>·<see cref="CoopLanes"/>)와
-/// InGameScene의 고정 순서 스테이지로 재생해, 2PC에서 기대하는 결과(합체·분리, 교차, 클리어)가 나오는지 미리 확인한다.
+/// InGameScene의 고정 순서 스테이지로 재생해, 2PC에서 기대하는 결과(합체·분리, 교차, 클리어, 사망·암살 기록(S-601))가 나오는지 미리 확인한다.
 /// 호스트가 판정하듯 두 플레이어 입력에 전송 여유를 더하고, 게스트 입력이 늦게 도착하는 경우도 본다.
 /// </summary>
 public class AutoTestScenarioPlaybackTests
@@ -39,6 +39,7 @@ public class AutoTestScenarioPlaybackTests
         public int Player2StartLane;
         public float HitDistance;
         public float ClearMargin;
+        public float AssassinationWindow;
 
         public float CycleZ(int index) => OnlineStageRules.CycleSpawnZ(0f, index, Interval, Speed, SpawnDistance);
 
@@ -50,6 +51,7 @@ public class AutoTestScenarioPlaybackTests
         public readonly List<(float Time, LaneSnapshot Lanes)> Changes = new List<(float, LaneSnapshot)>();
         public float? CollisionTime;
         public int CollisionCycle = -1;
+        public readonly List<int> DeadPlayers = new List<int>();
         public bool EverMerged;
     }
 
@@ -77,7 +79,7 @@ public class AutoTestScenarioPlaybackTests
     [Test]
     public void RepoScenarios_AreValid()
     {
-        foreach (string name in new[] { "connect", "merge-split", "cross", "clear", "retry" })
+        foreach (string name in new[] { "connect", "merge-split", "cross", "clear", "retry", "record" })
         {
             AutoTestScenario scenario = LoadScenario(name);
             Assert.AreEqual(name, scenario.Name);
@@ -144,16 +146,63 @@ public class AutoTestScenarioPlaybackTests
         Assert.IsFalse(split.Merged);
     }
 
+    [TestCase(0f)]
+    [TestCase(0.05f)]
+    [TestCase(0.09f)]
+    public void Record_KillsBySplitter_AccumulateAcrossRetries_KeptOnClear_ResetAfterClear(float guestDelay)
+    {
+        // S-601: 호스트처럼 판정한 분리·이동과 충돌을 KillDeathRecord에 넣어 시도마다 기대 기록을 확인한다.
+        AutoTestScenario scenario = LoadScenario("record");
+        Assert.AreEqual(ObstacleSpawner.PatternOrder.Fixed, scenario.PatternOrder);
+        Assert.AreEqual(4, scenario.Attempts);
+        var record = new KillDeathRecord(stage.AssassinationWindow);
+        float endTime = stage.ClearTime + 1f;
+
+        // 1: 1번 레일 합체(2P가 2번에서 들어옴) 중 1P(호스트)가 분리 → 2P가 2번으로 돌아가 23 장애물에 사망 → 1P 암살.
+        Playback first = Play(scenario, guestDelay, endTime, attempt: 1, record: record);
+        Assert.AreEqual(8, first.CollisionCycle);
+        CollectionAssert.AreEquivalent(new[] { 1 }, first.DeadPlayers);
+        AssertRecord(record, 0, 1, 1, 0);
+
+        // 2: 2번 레일 합체(1P가 1번에서 들어옴) 중 2P(게스트)가 분리 → 1P가 1번으로 돌아가 1 장애물에 사망 → 2P 암살, 기록 누적.
+        record.StartNextAttempt(false);
+        Playback second = Play(scenario, guestDelay, endTime, attempt: 2, record: record);
+        Assert.AreEqual(13, second.CollisionCycle);
+        CollectionAssert.AreEquivalent(new[] { 0 }, second.DeadPlayers);
+        AssertRecord(record, 1, 1, 1, 1);
+
+        // 3: 클리어해도 기록은 그대로다.
+        record.StartNextAttempt(false);
+        Playback third = Play(scenario, guestDelay, endTime, attempt: 3, record: record);
+        Assert.IsNull(third.CollisionTime, $"사이클 {third.CollisionCycle}에서 {third.CollisionTime:0.000}초에 부딪힘");
+        AssertRecord(record, 1, 1, 1, 1);
+
+        // 4: 클리어 뒤 다시 시작하면 0부터. 1번 레일에 합체한 채 1 장애물에 함께 사망한다.
+        record.StartNextAttempt(true);
+        AssertRecord(record, 0, 0, 0, 0);
+        Playback fourth = Play(scenario, guestDelay, endTime, attempt: 4, record: record);
+        Assert.AreEqual(13, fourth.CollisionCycle);
+        CollectionAssert.AreEquivalent(new[] { 0, 1 }, fourth.DeadPlayers);
+        AssertRecord(record, 1, 0, 1, 0);
+    }
+
+    private static void AssertRecord(KillDeathRecord record, int deaths1, int kills1, int deaths2, int kills2)
+    {
+        Assert.AreEqual(new KillDeathSnapshot(deaths1, kills1, deaths2, kills2), record.Snapshot());
+    }
+
     /// <summary>
     /// 호스트 판정처럼 입력을 누른 시각 + 전송 여유에 판정한다. 게스트(Player2) 입력은 guestDelay만큼 늦게 도착한다.
-    /// 장애물을 보면 첫 충돌 시각과 사이클을 기록하고 멈춘다.
+    /// attempt번째 시도에 넣을 입력만 쓴다. 장애물을 보면 첫 충돌 시각과 사이클, 닿은 플레이어를 기록하고 멈춘다.
+    /// record를 주면 판정한 분리·이동과 닿은 플레이어의 사망을 판정 시각으로 기록한다.
     /// </summary>
-    private Playback Play(AutoTestScenario scenario, float guestDelay, float endTime, bool checkObstacles = true)
+    private Playback Play(AutoTestScenario scenario, float guestDelay, float endTime, bool checkObstacles = true, int attempt = 1,
+        KillDeathRecord record = null)
     {
         var lanes = new CoopLanes(stage.Player1StartLane, stage.Player2StartLane);
         var timeline = new CoopInputTimeline(lanes);
         var playback = new Playback();
-        var pending = scenario.Inputs.ToList();
+        var pending = scenario.Inputs.Where(input => input.Attempt == null || input.Attempt == attempt).ToList();
         LaneSnapshot last = LaneSnapshot.From(lanes);
         var blocked = new List<int>();
 
@@ -174,7 +223,12 @@ public class AutoTestScenarioPlaybackTests
                 pending.RemoveAt(i);
             }
 
-            timeline.Advance(now, stage.Cooldown, stage.ConfirmSeconds);
+            IReadOnlyList<TimedCoopStep> steps = timeline.Advance(now, stage.Cooldown, stage.ConfirmSeconds);
+            if (record != null)
+            {
+                foreach (TimedCoopStep judged in steps) record.RecordStep(judged.Time, judged.Result);
+            }
+
             LaneSnapshot current = LaneSnapshot.From(lanes);
             playback.EverMerged |= current.Merged;
             if (!current.Equals(last))
@@ -191,10 +245,13 @@ public class AutoTestScenarioPlaybackTests
                 if (Mathf.Abs(z - stage.CycleZ(cycle)) >= stage.HitDistance) continue;
 
                 ObstacleCycle.TryGetLanes(stage.Cycles[cycle], blocked);
-                if (blocked.Contains(current.Player1Lane) || blocked.Contains(current.Player2Lane))
+                if (blocked.Contains(current.Player1Lane)) playback.DeadPlayers.Add(0);
+                if (blocked.Contains(current.Player2Lane)) playback.DeadPlayers.Add(1);
+                if (playback.DeadPlayers.Count > 0)
                 {
                     playback.CollisionTime = now;
                     playback.CollisionCycle = cycle;
+                    foreach (int player in playback.DeadPlayers) record?.RecordDeath(now, player);
                     return playback;
                 }
             }
@@ -256,6 +313,7 @@ public class AutoTestScenarioPlaybackTests
             Player2StartLane = LaneOf(player2.position.x, centerLaneX, laneSpacing),
             HitDistance = obstacleHalfDepth + playerRadius,
             ClearMargin = GetField<float>(stageController, "clearMarginAfterLastObstacle"),
+            AssassinationWindow = GetField<float>(stageController, "assassinationWindowSeconds"),
         };
     }
 

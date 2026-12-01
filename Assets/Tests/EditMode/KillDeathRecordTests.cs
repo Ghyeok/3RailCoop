@@ -304,4 +304,20 @@ public class KillDeathRecordTests
 
         AssertCounts(record, 1, 0, 0, 1);
     }
+
+    [Test]
+    public void Snapshot_HasCounts_ApplyOverwritesCounts()
+    {
+        // S-601: 호스트가 판정한 횟수를 게스트가 그대로 쓴다.
+        var host = new KillDeathRecord(WINDOW);
+        host.RecordStep(1f, Player1Split);
+        host.RecordDeath(1.2f, 1);
+        Assert.AreEqual(new KillDeathSnapshot(0, 1, 1, 0), host.Snapshot());
+
+        var guest = new KillDeathRecord(WINDOW);
+        guest.RecordDeath(1f, 0);
+        guest.Apply(host.Snapshot());
+
+        AssertCounts(guest, 0, 1, 1, 0);
+    }
 }

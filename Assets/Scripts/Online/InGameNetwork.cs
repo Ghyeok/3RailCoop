@@ -7,7 +7,7 @@ using UnityEngine;
 /// 온라인 인게임 동기화 (S-402, D-024). NGO가 실행 중일 때 InGameScene에 들어오면 호스트·게스트 역할로
 /// <see cref="CoopController"/>와 <see cref="StageController"/>를 전환하고, NGO 이름 있는 메시지로 다음을 주고받는다.
 /// - 게스트: 0.5초마다 핑으로 호스트 시각을 추정해(<see cref="HostClockEstimator"/>) 준비되면 알리고, 자기 입력을 누른 공통 시각과 함께 보낸다.
-/// - 호스트: 게스트가 준비되면 '지금 + 1초'를 출발 시각으로 정해 패턴 시드와 함께 보내고, 판정한 레일과 스테이지 상태를 보낸다.
+/// - 호스트: 게스트가 준비되면 '지금 + 1초'를 출발 시각으로 정해 패턴 시드와 함께 보내고, 판정한 레일과 스테이지 상태, 사망·암살 기록(S-601)을 보낸다.
 /// 공통 시간은 호스트 시계(호스트의 실시간)다. 연결이 끊기면 남은 쪽이 그 자리에서 멈춘다(S-702 전 임시 동작).
 /// 네트워크 없이 실행하면 꺼져 있고 두 컴포넌트는 한 기기 로컬 플레이로 동작한다.
 /// </summary>
@@ -85,6 +85,9 @@ public class InGameNetwork : MonoBehaviour
     /// <summary>호스트가 정한 스테이지 상태를 보냈을 때(호스트)·받았을 때(게스트) (시도 번호, 상태, 시각).</summary>
     public event Action<int, StageSyncKind, double> StageSynced;
 
+    /// <summary>호스트가 판정한 사망·암살 기록을 보냈을 때(호스트)·받아 표시했을 때(게스트) (시도 번호, 기록, S-601).</summary>
+    public event Action<int, KillDeathSnapshot> RecordSynced;
+
     /// <summary>상대와 연결이 끊겼을 때.</summary>
     public event Action Disconnected;
 
@@ -129,6 +132,7 @@ public class InGameNetwork : MonoBehaviour
         {
             coopController.LanesJudged += OnLanesJudged;
             stageController.StageJudged += OnStageJudged;
+            stageController.RecordJudged += OnRecordJudged;
         }
 
         manager.CustomMessagingManager.RegisterNamedMessageHandler(InGameMessageCodec.MESSAGE_NAME, OnMessage);
@@ -150,7 +154,11 @@ public class InGameNetwork : MonoBehaviour
         manager.OnClientStopped -= OnLocalStopped;
         manager.OnServerStopped -= OnLocalStopped;
         if (coopController != null) coopController.LanesJudged -= OnLanesJudged;
-        if (stageController != null) stageController.StageJudged -= OnStageJudged;
+        if (stageController != null)
+        {
+            stageController.StageJudged -= OnStageJudged;
+            stageController.RecordJudged -= OnRecordJudged;
+        }
     }
 
     /// <summary>
@@ -221,6 +229,9 @@ public class InGameNetwork : MonoBehaviour
         Debug.Log(LOG_PREFIX + $"시도 {Attempt} 출발 시각 {AttemptStartTime:0.000}, 시드 {seed}, 패턴 {order}");
         stageController.BeginOnlineAttempt(AttemptStartTime, seed, order);
         AttemptStarted?.Invoke(Attempt, AttemptStartTime, seed, order);
+
+        // 시도마다 기록(재시도는 누적, 클리어 뒤에는 0)을 보내 게스트가 같은 값에서 시작한다 (S-601).
+        OnRecordJudged(stageController.Record.Snapshot());
     }
 
     private void OnLanesJudged(double time, LaneSnapshot lanes)
@@ -233,6 +244,12 @@ public class InGameNetwork : MonoBehaviour
     {
         SendToGuests(InGameMessage.StageState(Attempt, kind, time));
         StageSynced?.Invoke(Attempt, kind, time);
+    }
+
+    private void OnRecordJudged(KillDeathSnapshot record)
+    {
+        SendToGuests(InGameMessage.RecordState(Attempt, record));
+        RecordSynced?.Invoke(Attempt, record);
     }
 
     private void OnMessage(ulong senderClientId, FastBufferReader reader)
@@ -311,6 +328,10 @@ public class InGameNetwork : MonoBehaviour
                 if (message.Attempt != Attempt) return;
                 stageController.ApplyHostStage(message.Stage, message.Time);
                 StageSynced?.Invoke(Attempt, message.Stage, message.Time);
+                break;
+            case InGameMessageType.Record:
+                if (!stageController.ApplyHostRecord(message.Attempt, message.Record)) return;
+                RecordSynced?.Invoke(Attempt, message.Record);
                 break;
         }
     }
