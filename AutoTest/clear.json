@@ -1,0 +1,24 @@
+{
+  "name": "clear",
+  "patternOrder": "fixed",
+  "inputs": [
+    { "time": 2.0, "player": 1, "input": "Right" },
+    { "time": 3.0, "player": 1, "input": "Right" },
+    { "time": 11.0, "player": 2, "input": "Split" },
+    { "time": 11.5, "player": 1, "input": "Left" },
+    { "time": 12.0, "player": 2, "input": "Left" },
+    { "time": 12.5, "player": 2, "input": "Left" },
+    { "time": 18.5, "player": 1, "input": "Split" },
+    { "time": 19.5, "player": 1, "input": "Right" },
+    { "time": 30.3, "player": 2, "input": "Split" },
+    { "time": 33.0, "player": 1, "input": "Right" },
+    { "time": 33.0, "player": 2, "input": "Left" },
+    { "time": 37.5, "player": 1, "input": "Split" },
+    { "time": 39.0, "player": 1, "input": "Right" },
+    { "time": 39.0, "player": 2, "input": "Left" },
+    { "time": 40.5, "player": 2, "input": "Split" },
+    { "time": 42.0, "player": 1, "input": "Right" },
+    { "time": 42.0, "player": 2, "input": "Left" },
+    { "time": 43.5, "player": 1, "input": "Split" }
+  ]
+}

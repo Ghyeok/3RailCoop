@@ -18,21 +18,39 @@ public readonly struct AutoTestInput
 
 /// <summary>
 /// 자동 테스트 시나리오(JSON)를 읽고 검증해 역할별 입력 시각표로 나눈다 (S-801).
-/// 형식: { "name": "connect", "inputs": [ { "time": 1.5, "player": 1, "input": "Right" } ] }.
-/// player는 1·2, input은 Left·Right·Split이다. 호스트는 Player1, 게스트는 Player2 입력만 넣는다.
-/// 게임 입력 경로에 넣는 연결은 S-402에서 한다.
+/// 형식: { "name": "connect", "inputs": [ { "time": 1.5, "player": 1, "input": "Right" } ], "attempts": 1, "patternOrder": "random", "seed": 77 }.
+/// player는 1·2, input은 Left·Right·Split이고, 시각은 시도마다 출발 시각부터 초 단위다. 호스트는 Player1, 게스트는 Player2 입력만 넣는다.
+/// attempts(기본 1)는 게임 오버·클리어 뒤 호스트가 자동으로 재시도해 진행할 시도 수, patternOrder(fixed·random)와 seed는
+/// 호스트의 패턴 순서와 첫 시도 시드(이후 시도는 1씩 더함)다. 둘 다 생략하면 씬 설정과 무작위 시드를 쓴다 (S-402).
 /// </summary>
 public sealed class AutoTestScenario
 {
+    public const int MAX_ATTEMPTS = 10;
+
+    // JSON에 seed가 없다는 뜻. JsonUtility는 없는 필드에 필드 초기값을 남긴다.
+    private const long NO_SEED = long.MinValue;
+
     private readonly List<AutoTestInput> inputs;
 
-    private AutoTestScenario(string name, List<AutoTestInput> inputs)
+    private AutoTestScenario(string name, List<AutoTestInput> inputs, int attempts, ObstacleSpawner.PatternOrder? patternOrder, int? seed)
     {
         Name = name;
         this.inputs = inputs;
+        Attempts = attempts;
+        PatternOrder = patternOrder;
+        Seed = seed;
     }
 
     public string Name { get; }
+
+    /// <summary>진행할 시도 수(1 이상). 마지막 시도가 끝나면 DONE이다.</summary>
+    public int Attempts { get; }
+
+    /// <summary>호스트가 쓸 패턴 순서. null이면 씬 설정이다.</summary>
+    public ObstacleSpawner.PatternOrder? PatternOrder { get; }
+
+    /// <summary>호스트의 첫 시도 시드. null이면 무작위다.</summary>
+    public int? Seed { get; }
 
     /// <summary>모든 입력. 시각 순서이고, 같은 시각은 파일 순서를 지킨다.</summary>
     public IReadOnlyList<AutoTestInput> Inputs => inputs;
@@ -89,7 +107,43 @@ public sealed class AutoTestScenario
             parsed.Add(input);
         }
 
-        scenario = new AutoTestScenario(data.name, parsed.OrderBy(input => input.Time).ToList());
+        if (data.attempts < 1 || data.attempts > MAX_ATTEMPTS)
+        {
+            error = $"attempts={data.attempts}";
+            return false;
+        }
+
+        ObstacleSpawner.PatternOrder? patternOrder;
+        switch (data.patternOrder)
+        {
+            case null:
+            case "":
+                patternOrder = null;
+                break;
+            case "fixed":
+                patternOrder = ObstacleSpawner.PatternOrder.Fixed;
+                break;
+            case "random":
+                patternOrder = ObstacleSpawner.PatternOrder.Random;
+                break;
+            default:
+                error = $"patternOrder={data.patternOrder}";
+                return false;
+        }
+
+        int? seed = null;
+        if (data.seed != NO_SEED)
+        {
+            if (data.seed < int.MinValue || data.seed > int.MaxValue)
+            {
+                error = $"seed={data.seed}";
+                return false;
+            }
+
+            seed = (int)data.seed;
+        }
+
+        scenario = new AutoTestScenario(data.name, parsed.OrderBy(input => input.Time).ToList(), data.attempts, patternOrder, seed);
         error = null;
         return true;
     }
@@ -148,6 +202,9 @@ public sealed class AutoTestScenario
     {
         public string name;
         public InputData[] inputs = Array.Empty<InputData>();
+        public int attempts = 1;
+        public string patternOrder;
+        public long seed = NO_SEED;
     }
 
     [Serializable]

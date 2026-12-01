@@ -1,0 +1,10 @@
+{
+  "name": "merge-split",
+  "patternOrder": "random",
+  "seed": 4021,
+  "inputs": [
+    { "time": 1.0, "player": 1, "input": "Right" },
+    { "time": 1.5, "player": 2, "input": "Left" },
+    { "time": 2.5, "player": 2, "input": "Split" }
+  ]
+}

@@ -75,6 +75,37 @@ public class AutoTestScenarioTests
         CollectionAssert.IsEmpty(scenario.InputsFor(AutoTestRole.Guest));
     }
 
+    [Test]
+    public void AttemptsOrderSeed_DefaultToOneSceneAndRandom()
+    {
+        // S-402: 생략하면 한 번 진행하고, 패턴 순서는 씬 설정, 시드는 무작위다.
+        Assert.IsTrue(AutoTestScenario.TryParse("{ \"name\": \"connect\" }", out AutoTestScenario scenario, out string error), error);
+
+        Assert.AreEqual(1, scenario.Attempts);
+        Assert.IsNull(scenario.PatternOrder);
+        Assert.IsNull(scenario.Seed);
+    }
+
+    [TestCase("fixed", ObstacleSpawner.PatternOrder.Fixed)]
+    [TestCase("random", ObstacleSpawner.PatternOrder.Random)]
+    public void AttemptsOrderSeed_Parsed(string order, ObstacleSpawner.PatternOrder expected)
+    {
+        string json = $"{{ \"name\": \"retry\", \"attempts\": 2, \"patternOrder\": \"{order}\", \"seed\": -77 }}";
+        Assert.IsTrue(AutoTestScenario.TryParse(json, out AutoTestScenario scenario, out string error), error);
+
+        Assert.AreEqual(2, scenario.Attempts);
+        Assert.AreEqual(expected, scenario.PatternOrder);
+        Assert.AreEqual(-77, scenario.Seed);
+    }
+
+    [Test]
+    public void SeedZero_IsKept()
+    {
+        Assert.IsTrue(AutoTestScenario.TryParse("{ \"name\": \"x\", \"seed\": 0 }", out AutoTestScenario scenario, out string error), error);
+
+        Assert.AreEqual(0, scenario.Seed);
+    }
+
     [TestCase("", "empty")]
     [TestCase("not json", "invalid-json")]
     [TestCase("{ \"inputs\": [] }", "no-name")]
@@ -85,6 +116,11 @@ public class AutoTestScenarioTests
     [TestCase("{ \"name\": \"x\", \"inputs\": [ { \"time\": 1, \"player\": 1, \"input\": \"Jump\" } ] }", "input[0] input=Jump")]
     [TestCase("{ \"name\": \"x\", \"inputs\": [ { \"time\": 1, \"player\": 1, \"input\": \"left\" } ] }", "input[0] input=left")]
     [TestCase("{ \"name\": \"x\", \"inputs\": [ { \"time\": 1, \"player\": 1, \"input\": \"Left\" }, { \"time\": 2, \"player\": 2 } ] }", "input[1] input=")]
+    [TestCase("{ \"name\": \"x\", \"attempts\": 0 }", "attempts=0")]
+    [TestCase("{ \"name\": \"x\", \"attempts\": 11 }", "attempts=11")]
+    [TestCase("{ \"name\": \"x\", \"patternOrder\": \"Random\" }", "patternOrder=Random")]
+    [TestCase("{ \"name\": \"x\", \"patternOrder\": \"shuffle\" }", "patternOrder=shuffle")]
+    [TestCase("{ \"name\": \"x\", \"seed\": 3000000000 }", "seed=3000000000")]
     public void InvalidScenario_Rejected(string json, string expectedError)
     {
         Assert.IsFalse(AutoTestScenario.TryParse(json, out AutoTestScenario scenario, out string error));

@@ -1,10 +1,15 @@
 ﻿using System;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
 
+/// <summary>
+/// 패턴의 사이클을 사이클 간격마다 전진 기준 앞에 생성하고, 지나간 장애물을 지운다.
+/// 사이클 i는 출발 시각 + i × 간격에 생성한다. 스테이지 시계(<see cref="CoopController"/>)를 연결하면 생성 위치도
+/// 출발 위치 + 그 시각까지 전진한 거리로 정해, 온라인 두 PC가 같은 위치에 만든다 (S-402, D-024).
+/// 패턴 선택과 잘못된 패턴 대체는 시도마다 받은 시드로 해 같은 시드면 같은 장애물이 나온다 (S-501 합침).
+/// </summary>
 public class ObstacleSpawner : MonoBehaviour
 {
     public enum PatternOrder
@@ -25,6 +30,8 @@ public class ObstacleSpawner : MonoBehaviour
 
     [SerializeField] private GameObject obstaclePrefab;
     [SerializeField] private Transform forwardReference;
+    [Tooltip("출발 시각·지금 시각·전진 속도를 가져올 스테이지 시계. 비워 두면 프레임 시각으로 생성 시각을 재고 생성 순간의 전진 기준 위치에 만든다.")]
+    [SerializeField] private CoopController stageClock;
     [SerializeField] private float spawnDistance = 12f;
     [Tooltip("전진 기준 오브젝트보다 이 거리 이상 뒤로 지나간 장애물을 지운다. 화면 안에서 사라지지 않도록, 카메라가 기준보다 뒤에 있는 거리 이상으로 둔다.")]
     [SerializeField, Min(0f)] private float despawnDistanceBehind = 6f;
@@ -48,9 +55,17 @@ public class ObstacleSpawner : MonoBehaviour
     private readonly List<ObstaclePattern> attemptPatterns = new List<ObstaclePattern>();
     private readonly List<int> attemptCycles = new List<int>();
     private bool canSpawn;
+    private bool spawning;
+    private System.Random attemptRandom;
+    private int nextCycleIndex;
+    private double standaloneStartTime;
+    private float referenceStartZ;
     private int lastObstacleCycleIndex = -1;
     private int latestCycleIndex = -1;
     private float latestCycleZ;
+
+    /// <summary>지금 쓰는 패턴 순서. 온라인 호스트가 게스트에 같은 순서를 알린다 (S-402).</summary>
+    public PatternOrder CurrentPatternOrder => patternOrder;
 
     /// <summary>이번 시도의 사이클을 모두 생성했는지. 생성할 수 없는 설정이면 처음부터 true다.</summary>
     public bool HasFinishedSpawning { get; private set; }
@@ -89,13 +104,22 @@ public class ObstacleSpawner : MonoBehaviour
             return;
         }
 
+        // 로컬인데 출발 시각이 없으면 스테이지 시계가 설정 오류로 시작하지 못한 것이다. 시계 없이 프레임 시각으로 생성한다.
+        if (stageClock != null && stageClock.Role == OnlineRole.Local && stageClock.AttemptStartTime == null)
+        {
+            Debug.LogError("스테이지 시계(CoopController)가 시작하지 못해 프레임 시각으로 장애물을 생성합니다.", this);
+            stageClock = null;
+        }
+
         canSpawn = true;
-        StartCoroutine(SpawnPatterns());
+        BeginAttempt(NewRandomSeed(), null);
     }
 
     private void Update()
     {
         if (!canSpawn || forwardReference == null) return;
+
+        if (spawning) SpawnDueCycles();
 
         // 기준은 앞으로만 가고 재시도 때 목록을 비우므로 목록은 생성 순서(Z 오름차순)다. 앞에서부터 지나간 것만 지운다.
         float referenceZ = forwardReference.position.z;
@@ -117,15 +141,24 @@ public class ObstacleSpawner : MonoBehaviour
     /// </summary>
     public void StopSpawning()
     {
-        StopAllCoroutines();
+        spawning = false;
     }
 
     /// <summary>
-    /// 생성한 장애물을 모두 지우고 첫 패턴부터 다시 생성한다 (재시도).
+    /// 생성한 장애물을 모두 지우고 새로 고른 패턴으로 첫 사이클부터 다시 생성한다 (로컬 재시도).
     /// </summary>
     public void Restart()
     {
-        StopAllCoroutines();
+        Restart(NewRandomSeed(), null);
+    }
+
+    /// <summary>
+    /// 생성한 장애물을 모두 지우고 seed로 패턴을 골라 첫 사이클부터 다시 생성한다 (온라인 시도, S-402).
+    /// order를 주면 이번 시도부터 그 패턴 순서를 쓴다(자동 테스트 지정). 스테이지 시계를 연결했으면 시계의 출발 시각부터 생성한다.
+    /// </summary>
+    public void Restart(int seed, PatternOrder? order)
+    {
+        StopSpawning();
 
         foreach (GameObject obstacle in spawnedObstacles)
         {
@@ -134,11 +167,18 @@ public class ObstacleSpawner : MonoBehaviour
 
         spawnedObstacles.Clear();
 
-        if (canSpawn) StartCoroutine(SpawnPatterns());
+        if (canSpawn) BeginAttempt(seed, order);
     }
 
-    private IEnumerator SpawnPatterns()
+    /// <summary>
+    /// 이번 시도의 사이클을 정하고 생성을 시작한다. 첫 사이클은 출발 시각에 생성하므로 출발했으면 바로 생성한다.
+    /// 전진 기준은 시작 위치에 있어야 한다(재시도는 플레이어를 되돌린 뒤 부른다).
+    /// </summary>
+    private void BeginAttempt(int seed, PatternOrder? order)
     {
+        if (order is PatternOrder attemptOrder) patternOrder = attemptOrder;
+
+        attemptRandom = new System.Random(seed);
         HasFinishedSpawning = false;
         LastObstacleZ = null;
         if (patternOrder == PatternOrder.Random) PlanRandomAttemptCycles();
@@ -151,16 +191,67 @@ public class ObstacleSpawner : MonoBehaviour
             Debug.LogError("장애물 패턴 설정 오류: 장애물이 있는 유효한 패턴이 없어 장애물 없이 진행합니다.", this);
         }
 
-        var wait = new WaitForSeconds(cycleIntervalSeconds);
-        for (int i = 0; i < attemptCycles.Count; i++)
+        nextCycleIndex = 0;
+        standaloneStartTime = Time.timeAsDouble;
+        referenceStartZ = forwardReference.position.z;
+        spawning = true;
+        SpawnDueCycles();
+    }
+
+    /// <summary>생성 시각이 된 사이클을 차례로 생성한다. 프레임이 길면 한 프레임에 여러 사이클을 생성한다.</summary>
+    private void SpawnDueCycles()
+    {
+        if (!TryGetAttemptClock(out double now, out double start)) return;
+
+        while (nextCycleIndex < attemptCycles.Count
+               && now >= OnlineStageRules.CycleSpawnTime(start, nextCycleIndex, cycleIntervalSeconds))
         {
-            if (i > 0) yield return wait;
-            if (SpawnCycle(attemptCycles[i], out float spawnZ)) LastObstacleZ = spawnZ;
-            latestCycleIndex = i;
+            float spawnZ = GetCycleSpawnZ(nextCycleIndex);
+            if (SpawnCycle(attemptCycles[nextCycleIndex], spawnZ)) LastObstacleZ = spawnZ;
+            latestCycleIndex = nextCycleIndex;
             latestCycleZ = spawnZ;
+            nextCycleIndex++;
         }
 
-        HasFinishedSpawning = true;
+        if (nextCycleIndex >= attemptCycles.Count)
+        {
+            HasFinishedSpawning = true;
+            spawning = false;
+        }
+    }
+
+    /// <summary>
+    /// 생성 시각을 잴 시계. 스테이지 시계를 연결했으면 그 시계와 출발 시각이고, 출발 시각이 아직 없으면(온라인 대기) false다.
+    /// 연결하지 않았으면 프레임 시각과 이번 시도를 시작한 시각이다.
+    /// </summary>
+    private bool TryGetAttemptClock(out double now, out double start)
+    {
+        if (stageClock == null)
+        {
+            now = Time.timeAsDouble;
+            start = standaloneStartTime;
+            return true;
+        }
+
+        now = stageClock.ClockNow;
+        start = stageClock.AttemptStartTime ?? 0;
+        return stageClock.AttemptStartTime.HasValue;
+    }
+
+    /// <summary>
+    /// 스테이지 시계를 연결했으면 출발 위치에 그 사이클 시각까지 전진한 거리를 더한 위치(두 PC가 같음),
+    /// 아니면 생성하는 순간의 전진 기준 위치 앞이다.
+    /// </summary>
+    private float GetCycleSpawnZ(int cycleIndex)
+    {
+        if (stageClock == null) return forwardReference.position.z + spawnDistance;
+
+        return OnlineStageRules.CycleSpawnZ(referenceStartZ, cycleIndex, cycleIntervalSeconds, stageClock.ForwardSpeed, spawnDistance);
+    }
+
+    private static int NewRandomSeed()
+    {
+        return Random.Range(int.MinValue, int.MaxValue);
     }
 
     /// <summary>
@@ -174,7 +265,7 @@ public class ObstacleSpawner : MonoBehaviour
             cycles.Add(pattern != null ? pattern.Cycles : null);
         }
 
-        int[] resolved = ObstaclePatternResolver.Resolve(cycles, count => Random.Range(0, count));
+        int[] resolved = ObstaclePatternResolver.Resolve(cycles, count => attemptRandom.Next(count));
 
         attemptPatterns.Clear();
         for (int i = 0; i < resolved.Length; i++)
@@ -201,7 +292,7 @@ public class ObstacleSpawner : MonoBehaviour
             pool.Add(pattern != null ? (pattern.Cycles, pattern.Difficulty) : (null, 0));
         }
 
-        StagePatternPlanner.Plan plan = StagePatternPlanner.Create(randomPatternCount, shares, pool, count => Random.Range(0, count));
+        StagePatternPlanner.Plan plan = StagePatternPlanner.Create(randomPatternCount, shares, pool, count => attemptRandom.Next(count));
 
         foreach (int index in plan.UnusablePoolIndices) LogUnusablePoolPattern(index);
         if (plan.NoAllowedDifficulty)
@@ -263,11 +354,10 @@ public class ObstacleSpawner : MonoBehaviour
     }
 
     /// <summary>
-    /// 사이클의 장애물을 생성한다. 장애물을 하나 이상 생성했으면 true와 생성한 Z를 돌려준다.
+    /// 사이클의 장애물을 spawnZ에 생성한다. 장애물을 하나 이상 생성했으면 true다.
     /// </summary>
-    private bool SpawnCycle(int cycle, out float spawnZ)
+    private bool SpawnCycle(int cycle, float spawnZ)
     {
-        spawnZ = forwardReference.position.z + spawnDistance;
         float spawnY = transform.position.y;
 
         // 사이클은 시도 시작 때 검증해 복사한 값이다. 플레이 중 Inspector에서 패턴을 바꾸면 다음 시도부터 반영된다.

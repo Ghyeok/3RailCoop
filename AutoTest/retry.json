@@ -1,0 +1,7 @@
+{
+  "name": "retry",
+  "patternOrder": "random",
+  "seed": 402,
+  "attempts": 2,
+  "inputs": []
+}

@@ -50,6 +50,17 @@ public class StageRun
     }
 
     /// <summary>
+    /// 거리와 관계없이 클리어를 확정한다. 게스트가 호스트의 클리어 확정을 받을 때 쓴다 (S-402). 진행 중이 아니면 무시하고 false를 반환한다.
+    /// </summary>
+    public bool ConfirmClear()
+    {
+        if (!IsPlaying) return false;
+
+        State = StageState.Clearing;
+        return true;
+    }
+
+    /// <summary>
     /// 클리어 확정 뒤 클리어 화면을 띄운다. 여유 시간 중이 아니면 무시하고 false를 반환한다 (D-017).
     /// </summary>
     public bool ShowClear()
@@ -88,9 +99,17 @@ public class StageRun
     {
         if (State != StageState.GameOver && State != StageState.Cleared) return false;
 
+        Reset();
+        return true;
+    }
+
+    /// <summary>
+    /// 상태와 관계없이 처음 상태(진행 중, 거리 0)로 되돌린다. 온라인 시도는 호스트가 정하므로 이전 시도가 끝나지 않았어도 새로 시작한다 (S-402).
+    /// </summary>
+    public void Reset()
+    {
         Distance = 0f;
         State = StageState.Playing;
         gameOverTime = null;
-        return true;
     }
 }

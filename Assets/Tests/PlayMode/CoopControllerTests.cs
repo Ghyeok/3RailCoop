@@ -151,6 +151,108 @@ public class CoopControllerTests
         return AssertStartLaneRejected(-8f, -4f);
     }
 
+    [UnityTest]
+    public IEnumerator Online_WaitsAtStartUntilStartTime_AndIgnoresInputsBefore()
+    {
+        // S-402: 온라인은 호스트가 정한 출발 시각까지 시작 위치에서 기다리고, 출발 전 입력은 버린다.
+        CoopController controller = CreateController(-4f, 4f, out Transform player1, out _);
+        controller.gameObject.SetActive(true);
+        controller.AttachNetwork(null, OnlineRole.Host);
+        yield return null;
+        yield return null;
+        Assert.AreEqual(0f, player1.position.z, "출발 시각을 받기 전에는 전진하지 않는다");
+
+        double start = Time.time + 0.3;
+        controller.BeginAttempt(start);
+        controller.SubmitOwnInput(1, false, Time.time);
+        Assert.AreEqual(GuestInputOutcome.Ignored, controller.ReceiveGuestInput(Time.time, -1, false, out _));
+        yield return null;
+        Assert.AreEqual(0f, player1.position.z, "출발 시각 전");
+
+        yield return new WaitUntil(() => Time.time > start + 0.3);
+        Assert.AreEqual(-4f, player1.position.x, 0.0001f, "출발 전 입력은 판정하지 않는다");
+        Assert.AreEqual(4f, ((Transform)typeof(CoopController).GetField("player2", FIELD_FLAGS).GetValue(controller)).position.x, 0.0001f);
+        Assert.AreEqual(controller.DistanceAt(controller.PositionTime), player1.position.z, 0.0001f, "출발 시각부터 지난 시간만큼 전진");
+        Assert.Greater(player1.position.z, 0f);
+    }
+
+    [UnityTest]
+    public IEnumerator Online_AttachedBeforeAwake_StillWaitsForStartTime()
+    {
+        // 씬 오브젝트의 Awake 순서는 정해져 있지 않다. InGameNetwork가 먼저 전환해도 출발 시각을 기다린다 (S-402 리뷰).
+        CoopController controller = CreateController(-4f, 4f, out Transform player1, out _);
+        controller.AttachNetwork(null, OnlineRole.Guest);
+        controller.gameObject.SetActive(true);
+        yield return null;
+        yield return null;
+
+        Assert.IsNull(controller.AttemptStartTime);
+        Assert.AreEqual(0f, player1.position.z, "출발 시각을 받기 전에는 전진하지 않는다");
+    }
+
+    [UnityTest]
+    public IEnumerator Host_JudgesGuestInputAfterMargin_DropsTooLate_AndPublishesLanes()
+    {
+        // S-402: 호스트는 게스트 입력을 누른 시각 + 전송 여유에 판정하고, 바뀐 레일을 판정 시각과 함께 알린다.
+        CoopController controller = CreateController(-4f, 4f, out _, out Transform player2);
+        SetField(controller, "transmissionMarginSeconds", 0.2f);
+        controller.gameObject.SetActive(true);
+        controller.AttachNetwork(null, OnlineRole.Host);
+        // 아래 늦은 입력의 누른 시각도 출발 뒤가 되도록 출발 시각을 앞에 둔다.
+        controller.BeginAttempt(Time.time - 5.0);
+        var published = new List<(double Time, LaneSnapshot Lanes)>();
+        controller.LanesJudged += (time, lanes) => published.Add((time, lanes));
+        yield return null;
+
+        double pressed = Time.time;
+        Assert.AreEqual(GuestInputOutcome.OnTime, controller.ReceiveGuestInput(pressed, -1, false, out double extraDelay));
+        Assert.Less(extraDelay, 0.0);
+        yield return null;
+        Assert.AreEqual(4f, player2.position.x, 0.0001f, "반영 예정 시각 전");
+
+        yield return new WaitUntil(() => Time.time > pressed + 0.25);
+        Assert.AreEqual(0f, player2.position.x, 0.0001f, "Player2가 3번에서 2번으로");
+        Assert.AreEqual(1, published.Count);
+        Assert.AreEqual((float)((float)pressed + 0.2f), (float)published[0].Time, "판정 시각 = 누른 시각 + 전송 여유");
+        Assert.AreEqual(LaneSnapshot.AtStart(1, 2), published[0].Lanes);
+
+        // 한도(0.1초) 이상 늦게 도착한 입력은 버린다.
+        Assert.AreEqual(GuestInputOutcome.Dropped, controller.ReceiveGuestInput(Time.time - 0.5, 1, false, out double lateDelay));
+        Assert.AreEqual(0.3, lateDelay, 0.01);
+        yield return new WaitForSeconds(0.3f);
+        Assert.AreEqual(0f, player2.position.x, 0.0001f);
+        Assert.AreEqual(1, published.Count);
+    }
+
+    [UnityTest]
+    public IEnumerator Guest_ShowsHostLanes_IgnoresOwnJudgement_AndStopsAtHostTime()
+    {
+        // S-402: 게스트는 판정하지 않고 호스트가 보낸 레일·합체 상태를 보여 주며, 게임 오버 때 호스트가 멈춘 시각의 위치로 맞춘다.
+        CoopController controller = CreateController(-4f, 4f, out Transform player1, out Transform player2);
+        controller.gameObject.SetActive(true);
+        controller.AttachNetwork(null, OnlineRole.Guest);
+        double start = Time.time;
+        controller.BeginAttempt(start);
+        yield return null;
+
+        controller.ApplyHostLanes(new LaneSnapshot(2, 2, true, true, 3, 1));
+        Assert.AreEqual(0f, player1.position.x, 0.0001f);
+        Assert.AreEqual(0f, player2.position.x, 0.0001f);
+        Assert.IsTrue(controller.IsMerged);
+        Assert.IsTrue(controller.TryGetSplitLanes(out int split1, out int split2));
+        Assert.AreEqual(3, split1);
+        Assert.AreEqual(1, split2);
+        Assert.AreEqual(2, controller.Player1Lane);
+
+        yield return new WaitForSeconds(0.2f);
+        controller.StopAt(start + 0.1);
+
+        Assert.IsFalse(controller.enabled);
+        Assert.AreEqual(0.5f, player1.position.z, 0.0001f, "속도 5 × 0.1초");
+        Assert.AreEqual(0.5f, player2.position.z, 0.0001f);
+        Assert.AreEqual(0f, player1.position.x, 0.0001f, "레일은 호스트가 보낸 값 그대로");
+    }
+
     private IEnumerator AssertStartLaneRejected(float x1, float x2)
     {
         CoopController controller = CreateController(x1, x2, out Transform player1, out _);
