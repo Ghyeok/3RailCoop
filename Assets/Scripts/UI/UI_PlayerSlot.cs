@@ -16,6 +16,12 @@ public class UI_PlayerSlot : MonoBehaviour
     private Callback<AvatarImageLoaded_t> avatarLoaded;
     private Callback<PersonaStateChange_t> personaChanged;
 
+    private void Awake()
+    {
+        // 처음 켜질 때 프리팹의 기본 글자(Name·Host·Ready!)가 빈 슬롯에 보이지 않게 비운다 (S-701).
+        UnBind();
+    }
+
     private void OnEnable()
     {
         if(!SteamBootstrap.IsSteamInitialized) return;

@@ -2,25 +2,22 @@
 
 세션이나 컨텍스트가 초기화되어도 작업을 이어가기 위한 스냅샷이다. 매번 덮어쓰며, 이력은 SPEC 결과 필드와 git이 맡는다. 갱신 규칙은 `AGENTS.md`의 'HANDOFF 갱신'을 따른다.
 
-**마지막 갱신:** 2026-11-30
+**마지막 갱신:** 2026-12-01
 
 ## 1. 현재 목표와 최신 요청
 
 - 목표: MVP 완료 (D-007) 뒤 로컬 플레이 다듬기 우선(D-011). Steam·2PC 항목은 환경이 준비되면 `낮음` 묶음으로 진행.
 - MVP 체크리스트(SPEC): S-101(PR #9)·S-301(PR #10)·S-103(PR #11)·S-203(PR #12)·S-302(PR #13)·S-304(PR #14) 모두 완료. **MVP 완료 (2026-11-23).** 사용자 전체 플레이 8항목 통과.
 - 우선순위(D-011, PR #17): 높음 S-502 → S-602(→ S-306 → S-603 추가), 보통 S-201 → S-202(D-018), 낮음 S-401 [수동] → S-403 → S-701 → S-402 → S-501 → S-601 → S-702 → S-703 → S-704. 상태 `수동 대기` 있음.
-- 최신 요청: S-403 자동 부분을 병합하고 [수동] 2PC 검증은 미뤘다(2026-11-30, 상태 `수동 대기`). 이 PC(데스크톱, Steam `혁건`)가 호스트 A, 사용자 노트북(새 Steam 계정 `Konyaku`)이 게스트 B다. 다음은 `낮음` 묶음의 S-701.
-- 2PC 수동 검증 방식(사용자와 합의): A는 AI가 빌드 실행(인자 포함)·`Player.log` 판정·PowerShell 화면 캡처(`System.Drawing` `CopyFromScreen`, 절반 크기로 저장)를 맡고, 사용자는 A 화면 클릭과 B 실행·수락·B 로그 확인을 맡는다. 빌드에는 UI 원격 조작 기능(Pipeline runtime)이 없다. 노트북에 넘길 멀티 테스트 빌드는 요청할 때마다 zip(README.md 포함, `_BurstDebugInformation_DoNotShip` 제외)으로 만들어 `G:\내 드라이브\CoopGameTest`(Google Drive 데스크톱 동기화 폴더)에 복사하고, 이전 빌드 zip은 지운다(Drive 휴지통). Drive 커넥터는 업로드 한도 10MB라 쓰지 않는다. 실행 인자는 대소문자를 구분하고, PowerShell에서는 `.\3RailCoop.exe`로 실행한다.
+- 최신 요청: S-701 승인·병합(PR #35, 2026-12-01). 사용자 요청으로 방 만들기 화면 `Quit` 버튼을 S-701에 넣었다. S-403 [수동] 10단계는 같은 2PC 세션에서 통과했고(미확인 ④ B 로그·⑦ 3초는 재확인 통과) 사용자가 승인해 docs PR로 완료 처리한다. 이 PC(데스크톱, Steam `혁건`)가 호스트 A, 사용자 노트북(Steam `Konyaku`)이 게스트 B다. 다음은 `낮음` 묶음의 S-402(`후보`, 완료 기준 승인 필요).
+- 2PC 수동 검증 방식(사용자와 합의): A는 AI가 빌드 실행(인자 포함)·`Player.log` 판정·PowerShell 화면 캡처(`System.Drawing` `CopyFromScreen`, 절반 크기로 저장)를 맡고, 사용자는 A 화면 클릭과 B 실행·수락·B 로그 확인을 맡는다. 잠깐 보이는 상태 줄은 1~2초 간격 캡처 루프를 백그라운드로 돌려 잡고, 대기 시간은 `Player.log`를 0.2초 간격으로 읽어 줄이 찍힌 시각으로 잰다(로그에 시각이 없다). PowerShell 5.1은 BOM 없는 .ps1의 한글 문자열을 깨뜨리므로 임시 스크립트에는 한글 리터럴을 쓰지 않는다. 빌드 폴더에는 `steam_appid.txt`(480)가 자동으로 들어가지 않으므로 프로젝트 루트의 것을 exe 옆에 복사한다. 빌드에는 UI 원격 조작 기능(Pipeline runtime)이 없다. 노트북에 넘길 멀티 테스트 빌드는 요청할 때마다 zip(README.md 포함, `_BurstDebugInformation_DoNotShip` 제외)으로 만들어 `G:\내 드라이브\CoopGameTest`(Google Drive 데스크톱 동기화 폴더)에 복사하고, 이전 빌드 zip은 지운다(Drive 휴지통). Drive 커넥터는 업로드 한도 10MB라 쓰지 않는다. 실행 인자는 대소문자를 구분하고, PowerShell에서는 `.\3RailCoop.exe`로 실행한다.
 - 사용자가 정한 MVP 값: 이동 쿨타임 기본 0.2초(Inspector 조절), 재시도 키 R, 테스트 스테이지는 난이도 1 핵심 패턴 4개(12→12, 23→23, 1→3→1→3→13→2, 13→2→13→2→13→2, 사이에 빈 사이클, 약 30초). 목표 거리는 마지막 장애물 직후, 속도 5, 사이클 간격 1초.
 - 유지되는 요청: 사용자의 명시적인 요청이 모든 규칙보다 우선한다.
 
 ## 2. 진행 중인 SPEC 항목
 
 - 진행 중 항목 없음.
-- `수동 대기`: S-403(자동 부분 병합). 수동 절차는 SPEC S-403 테스트의 10단계. 검증을 시작할 때 최신 main으로 `Build/S-403/Normal`과 `Build/S-403/Timeout`을 만든다. Timeout은 임시 코드(`[S-403 TEMP]`)를 넣어 빌드한 뒤 되돌린다.
-  - 임시 인자: `-s403NotInstalled`(설치 확인 false), `-s403LaunchTimeout <초>`(`SteamStartupWait` 실행 대기), `-s403CreateTimeout`·`-s403JoinTimeout`·`-s403NgoTimeout <초>`(`SteamLobby` 세 대기 시간).
-  - 인자는 대소문자를 무시하고 받되, 다르면 경고를 붙여 `[S-403 TEMP] <인자> = <값>`을 로그에 남긴다(S-401 대소문자 실수 대응).
-  - 노트북용 zip은 README 포함해 Drive `CoopGameTest`에 올리고, 이전 S-401 zip은 그때 지운다.
+- S-403: [수동] 결과를 기록하고 완료 체크하는 docs PR을 S-701 병합 직후 진행한다(사용자 승인 2026-12-01). 시간 초과 확인용 임시 인자 코드(`[S-403 TEMP]`, `-s403NotInstalled`·`-s403LaunchTimeout`·`-s403CreateTimeout`·`-s403JoinTimeout`·`-s403NgoTimeout`, 대소문자 무시·경고)는 `Build/S-701/Timeout`에만 넣고 소스에서 되돌렸다.
 - 참고: Input System이 Game 뷰 포커스를 요구해, 에디터가 뒤에 있으면 `runtime simulate_key` 입력이 무시된다. Git Bash에서 `/Player1` 같은 hierarchy 경로는 `MSYS_NO_PATHCONV=1`로 전달한다.
 
 ## 3. 완료한 작업과 검증 결과
@@ -50,6 +47,7 @@
 - PR #33: S-401 수동 검증. 기본 8단계·시간 초과 3단계 통과(참가 시간 초과 첫 시도는 인자 대소문자 오류로 재시도). 발견한 기존 문제 중 빈 게스트 슬롯 기본 표시·친구 이름 로그는 S-701 메모에 넣었고, 메인 메뉴 `StatusText`의 `New Text`는 사용자 결정으로 메모에 넣지 않았다. 테스트 전 로그의 `로비를 나갑니다.` 직후 `입장 실패!`는 재현되지 않아 원인 미확인.
 - PR #32: S-202. 순수 C# `CoopInputTimeline`: `Receive(입력, 누른 시각, 도착 시각, L, 한도)`가 판정 시각을 정하고(제때 = 누른 시각 + L, 한도 미만 늦음 = 도착 시각, 도착 ≥ `(float)(반영 예정 + 한도)`이면 버림), `Advance(now, 쿨타임, w)`가 판정 시각 순서·같은 시각 한 번에 `CoopLanes.Step`을 부르고 `TimedCoopStep`을 돌려준다. 이미 판정한 시각에 받은 입력은 남은 입력 중 가장 이른 판정 시각이나 now에 함께 판정한다. 알 수 없는 플레이어 번호·이미 판정한 시각보다 앞선 도착은 `Receive`에서 예외. `CoopController`: `transmissionMarginSeconds`(0.06, 아직 미사용)·`lateInputLimitSeconds`(0.1)와 읽기 속성, 로컬 입력은 `ReceiveLocalInput`(L 0), `ResetToStart`에서 `Clear()`. EditMode 256/256, PlayMode 50/50. 리뷰 1차 important 1·재리뷰 important 2·nit 반영. 주의: 판정 시각을 float로 맞추는 곳(`dueTime`, 한도 시각)이 경계를 정하므로 바꿀 때 경계 테스트를 함께 본다.
 - PR #34: S-403 자동 부분(`수동 대기`). 순수 C# `SteamStartupWait`(Create Room 결정: CreateRoom/NotInstalled/LaunchSteam/WaitForSignIn, 실행 대기 30초·로그인 대기 5초 D-023, Ready가 시간 초과보다 우선)·`SteamInitRetry`(1초)·`LobbyMessages`(`LobbyFailure` 8종 영문 문구·대기 상태 문구). `SteamClientApp`은 HKCR `steam\Shell\Open\Command`의 실행 파일로 설치 확인(advapi32 P/Invoke, `Microsoft.Win32.Registry`는 에디터 전용)하고 `steam://open/main`으로 실행. `SteamBootstrap`: `DefaultExecutionOrder(-100)`(runInBackground 0이라 포커스 복귀 첫 프레임 판정 대비), `InitEx` 주기 재시도, `SteamInitialized` 이벤트, `TryInitializeNow()`(Create Room 직전). `SteamLobby`: `OnLobbyFailed`·`OnSteamWaitStarted/Ended`·`IsInLobby`, 연결 대기 중 `OnClientStopped`도 `HostConnectionTimeout` 팝업. `UI_LobbyCanvas`: `statusText`·`errorPopup`, OK는 로비 밖일 때만 방 만들기 화면으로. EditMode 291/291, PlayMode 50/50. D-023 기록, S-404 `후보` 추가.
+- PR #35: S-701. `UI_PlayerSlot.Awake`가 슬롯을 비워 처음 연 방의 빈 게스트 슬롯 기본 글자 제거, 친구 초대 팝업의 친구 이름 로그 삭제, `UI_LobbyCanvas.startButton`을 대기방이 열릴 때 호스트일 때만 켬, 방 만들기 화면 `QuitButton`(`OnQuitClicked`, 빌드 `Application.Quit`·에디터 Play 정지), `LobbyPlayer` 낡은 TODO 삭제. EditMode 293/293, PlayMode 51/51. 리뷰 2회 important 0. 기존 문제는 S-705(시작 실패 로그 정리)·S-706(대기방 패널 재활성 시 슬롯 다시 채우기) `후보`. 수동 7단계 통과. 빈 슬롯의 빈 아바타 흰 사각형과 긴 이름 줄바꿈은 남아 있다(판정 대상 아님).
 - PR #21: S-502. 순수 C# `StagePatternPlanner`(최대 나머지 배분, D-013 2단계 재분배, 반복 허용 선택, 섞기), `ObstaclePattern.difficulty`, 패턴 에셋 15개(난이도 1×10, 2×5). `ObstacleSpawner.patternOrder` Fixed(씬 기본)/Random(후보 15개, N=6, 70/30 미리 입력), 패턴 앞마다 빈 사이클 3개. 무작위 모드 클리어 지점 = 마지막 장애물 Z − Player1 시작 Z + `StageController.clearMarginAfterLastObstacle`(2). EditMode 122/122, PlayMode 28/28. 수동 통과.
 - 주의: Play 모드에서 TMP 텍스트가 렌더되면 `Assets/Maplestory Bold SDF.asset`(동적 아틀라스)이 바뀐다. 작업과 무관하면 커밋 전에 되돌린다.
 - 주의: 이 환경의 `python3`는 Windows Store 별칭이라 아무 일도 하지 않는다. 문서 수정은 Edit 도구로 한다.
@@ -62,10 +60,11 @@
 
 ## 4. 다음 할 일
 
-1. 다음은 `낮음` 묶음의 S-701을 제안한다. 사용자가 착수를 지시하면 시작한다. 2PC 환경(데스크톱 + 노트북)이 준비되어 있다. S-403 [수동] 검증은 사용자가 원할 때 위 '진행 중인 SPEC 항목'의 방법으로 한다.
-2. 참고: 사용자는 네트워크 구현을 연출·콘텐츠·수치 조정보다 먼저 하는 데 동의했다(2026-11-30 대화). 순서는 SPEC 착수 순서(D-011)를 따른다. S-404(Steam 종료·재시작 뒤 복구)는 `후보`라 완료 기준 승인과 착수 순서 위치가 필요하다.
-3. S-403 리뷰에서 보고만 한 것: 초기화 실패 종류(버전 불일치, 관리자 권한 실행 등)를 구분한 팝업은 없다(원인은 로그에 남김). Steam 준비 확인이 1초 간격이라 30초 경계에서 최대 1초 늦게 볼 수 있다.
-4. S-402로 넘긴 것 (S-202 리뷰에서 보고만 함):
+1. S-403 docs PR(수동 결과·완료 체크)을 병합한다.
+2. 다음은 `낮음` 묶음의 S-402를 제안한다. S-402는 `후보`라 완료 기준을 승인받아 `대기`로 바꾼 뒤 착수한다. 2PC 환경(데스크톱 + 노트북)이 준비되어 있다.
+3. 참고: 사용자는 네트워크 구현을 연출·콘텐츠·수치 조정보다 먼저 하는 데 동의했다(2026-11-30 대화). 순서는 SPEC 착수 순서(D-011)를 따른다. `후보` S-404(Steam 종료·재시작 뒤 복구)·S-705(시작 실패 로그)·S-706(슬롯 다시 채우기, S-702와 합칠 수 있음)은 완료 기준 승인과 착수 순서 위치가 필요하다.
+4. S-403 리뷰에서 보고만 한 것: 초기화 실패 종류(버전 불일치, 관리자 권한 실행 등)를 구분한 팝업은 없다(원인은 로그에 남김). Steam 준비 확인이 1초 간격이라 30초 경계에서 최대 1초 늦게 볼 수 있다.
+5. S-402로 넘긴 것 (S-202 리뷰에서 보고만 함):
    - `CoopController.Stepped`는 판정 시각을 넘기지 않아 `StageController`가 분리를 `Time.time`으로 기록한다(로컬은 같음). 온라인에서는 판정 시각(공통 시간)과 물리 사망 시각을 같은 시계로 재는 설계와 함께 정한다.
    - `CoopInputTimeline`은 프레임마다 `Receive` 뒤 `Advance`를 부르고, 넘기는 시각은 재시도 뒤에도 같은 시계로 계속 늘어나야 한다(`Clear`는 판정 시각을 되돌리지 않는다). 온라인 호스트는 `CoopController.TransmissionMarginSeconds`·`LateInputLimitSeconds`를 쓴다.
 
@@ -79,8 +78,8 @@
 
 ## 6. 작업 트리 상태와 임시 작업
 
-- 현재 브랜치: `main` (S-403 자동 부분 PR #34 병합 후).
-- 미커밋 변경: `ProjectSettings/ProjectSettings.asset`은 줄바꿈 차이로만 변경 표시된다(내용 diff 없음). `Assets/Maplestory Bold SDF.asset`은 테스트·Play 실행으로 바뀐 동적 아틀라스이고, AI의 되돌리기 명령은 권한 설정에 막혔다. 둘 다 커밋하지 않는다. `InGameScene`의 `patternOrder`는 사용자가 Random으로 되돌려 main과 같다.
+- 현재 브랜치: `main` (S-701 PR #35 병합 후, S-403 docs PR 예정).
+- 미커밋 변경: `ProjectSettings/ProjectSettings.asset`은 줄바꿈 차이로만 변경 표시된다(내용 diff 없음, 빌드로 생긴 `preloadedAssets`는 되돌렸다). `Assets/Maplestory Bold SDF.asset`은 테스트·Play 실행으로 바뀐 동적 아틀라스이고, AI의 되돌리기 명령은 권한 설정에 막혔다. 둘 다 커밋하지 않는다. `InGameScene`의 `patternOrder`는 사용자가 Random으로 되돌려 main과 같다.
 - 주의: 씬 파일에 사용자 변경과 작업 변경이 섞이면, 사용자 줄만 main 값으로 바꾼 사본을 `git hash-object -w --path=<씬> <사본>`과 `git update-index --cacheinfo`로 stage해 작업 트리의 사용자 값을 보존한다.
 - 주의: 빌드하면 `ProjectSettings/ProjectSettings.asset`의 `preloadedAssets`에 Input System 액션 에셋이 남는다. 작업과 무관하므로 되돌린다.
-- 임시 작업: 없음. S-403 Timeout 빌드용 임시 인자 코드는 아직 만들지 않았다(수동 검증 시작 때 만들고 빌드 후 되돌림). Drive `CoopGameTest`의 S-401 zip 두 개는 다음 빌드를 올릴 때 지운다.
+- 임시 작업: 없음. S-403 임시 인자 코드는 소스에서 되돌렸고, 임시 빌드 `Build/S-701`은 병합 때 지운다. Drive `CoopGameTest`의 S-701 zip 두 개(`3RailCoop_S-701_Normal/Timeout_2026-11-30.zip`, Quit 버튼 전 빌드)는 다음 빌드를 올릴 때 지운다.

@@ -15,6 +15,9 @@ public class UI_LobbyCanvas : UIBase
     [FormerlySerializedAs("playerSlot_client")]
     [SerializeField] private UI_PlayerSlot playerSlotClient;
 
+    [Tooltip("대기방의 시작 버튼. 호스트에게만 보인다 (S-701).")]
+    [SerializeField] private GameObject startButton;
+
     [Tooltip("방 만들기 화면에서 Steam 준비 대기 상태를 표시한다 (S-403).")]
     [SerializeField] private TMP_Text statusText;
     [Tooltip("로비 실패 원인을 알리는 오류 팝업 프리팹 (S-403).")]
@@ -69,6 +72,7 @@ public class UI_LobbyCanvas : UIBase
     {
         createRoomPanel.SetActive(false);
         waitingRoomPanel.SetActive(true);
+        startButton.SetActive(NetworkManager.Singleton.IsServer);
 
         // 호스트 플레이어가 이미 생성된 경우도 처리
         foreach(var p in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
@@ -133,6 +137,18 @@ public class UI_LobbyCanvas : UIBase
     public void OnLeaveClicked()
     {
         steamLobby.LeaveLobby();
+    }
+
+    /// <summary>
+    /// 방 만들기 화면의 게임 종료 버튼 (S-701). 에디터에서는 Play 모드를 멈춘다.
+    /// </summary>
+    public void OnQuitClicked()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     private void OnLobbyPlayerSpawned(LobbyPlayer player)
