@@ -734,6 +734,7 @@ public class StageControllerTests
         ObstacleSpawner spawner = spawnerObject.AddComponent<ObstacleSpawner>();
         SetSpawnerField(spawner, "obstaclePrefab", prefab);
         SetSpawnerField(spawner, "forwardReference", player1);
+        SetSpawnerField(spawner, "stageClock", coop); // 출시 씬과 같이 CoopController 시계로 생성 시각·위치를 정한다
         SetSpawnerField(spawner, "spawnDistance", 2f);
         SetSpawnerField(spawner, "cycleIntervalSeconds", 0.1f);
         SetSpawnerField(spawner, "patternOrder", order);

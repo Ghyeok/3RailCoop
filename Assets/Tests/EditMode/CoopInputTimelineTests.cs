@@ -21,7 +21,7 @@ public class CoopInputTimelineTests
     private static CoopInput Move(int player, int direction) => new CoopInput(player, direction, false);
     private static CoopInput Split(int player) => new CoopInput(player, 0, true);
 
-    private static bool Receive(CoopInputTimeline timeline, CoopInput input, float pressedTime, float arrivalTime)
+    private static InputArrival Receive(CoopInputTimeline timeline, CoopInput input, float pressedTime, float arrivalTime)
     {
         return timeline.Receive(input, pressedTime, arrivalTime, L, LIMIT);
     }
@@ -57,7 +57,7 @@ public class CoopInputTimelineTests
         var lanes = new CoopLanes(1, 3);
         var timeline = new CoopInputTimeline(lanes);
 
-        Assert.IsTrue(Receive(timeline, Move(P1, 1), 1f, 1.03f));
+        Assert.AreEqual(InputArrival.OnTime, Receive(timeline, Move(P1, 1), 1f, 1.03f));
         Advance(timeline, 1.03f);
         Advance(timeline, 1.05f);
         AssertLanes(lanes, 1, 3);
@@ -101,7 +101,7 @@ public class CoopInputTimelineTests
         arrivals.Sort((a, b) => a.time.CompareTo(b.time));
         foreach (var arrival in arrivals)
         {
-            Assert.IsTrue(Receive(timeline, arrival.input, arrival.pressed, arrival.time));
+            Assert.AreEqual(InputArrival.OnTime, Receive(timeline, arrival.input, arrival.pressed, arrival.time));
             steps.AddRange(Advance(timeline, arrival.time));
         }
         steps.AddRange(Advance(timeline, 0.5f));
@@ -168,7 +168,7 @@ public class CoopInputTimelineTests
         var timeline = new CoopInputTimeline(lanes);
 
         // 반영 예정 시각 1.06보다 0.04 늦게 도착한다.
-        Assert.IsTrue(Receive(timeline, Move(P1, 1), 1f, 1.1f));
+        Assert.AreEqual(InputArrival.Late, Receive(timeline, Move(P1, 1), 1f, 1.1f));
         List<TimedCoopStep> steps = Advance(timeline, 1.1f);
 
         AssertLanes(lanes, 2, 3);
@@ -201,7 +201,7 @@ public class CoopInputTimelineTests
         var lanes = new CoopLanes(1, 2);
         var timeline = new CoopInputTimeline(lanes);
 
-        Assert.IsTrue(Receive(timeline, Move(P2, -1), 0f, 0.12f));
+        Assert.AreEqual(InputArrival.Late, Receive(timeline, Move(P2, -1), 0f, 0.12f));
         Advance(timeline, 0.12f);
         AssertLanes(lanes, 1, 1);
 
@@ -226,7 +226,7 @@ public class CoopInputTimelineTests
 
         Receive(timeline, Split(P2), 0.31f, 0.33f);
         steps.AddRange(Advance(timeline, 0.33f));
-        Assert.IsTrue(Receive(timeline, Split(P1), 0.3f, 0.38f));
+        Assert.AreEqual(InputArrival.Late, Receive(timeline, Split(P1), 0.3f, 0.38f));
         steps.AddRange(Advance(timeline, 0.38f));
 
         List<TimedCoopStep> splits = steps.FindAll(s => s.Result.Player1Split || s.Result.Player2Split);
@@ -243,7 +243,7 @@ public class CoopInputTimelineTests
 
         Receive(timeline, Split(P2), 0.33f, 0.35f);
         Advance(timeline, 0.35f);
-        Assert.IsTrue(Receive(timeline, Split(P1), 0.3f, player2DueTime), "준비: 한도 미만으로 늦음");
+        Assert.AreEqual(InputArrival.Late, Receive(timeline, Split(P1), 0.3f, player2DueTime), "준비: 한도 미만으로 늦음");
         List<TimedCoopStep> steps = Advance(timeline, player2DueTime);
 
         TimedCoopStep split = steps.Find(s => s.Result.Player1Split || s.Result.Player2Split);
@@ -260,7 +260,7 @@ public class CoopInputTimelineTests
         Advance(timeline, 0.17f);
         Assert.IsTrue(lanes.IsMerged, "준비: 합체 확정");
 
-        Assert.IsTrue(Receive(timeline, Move(P1, 1), 0.05f, 0.2f));
+        Assert.AreEqual(InputArrival.Late, Receive(timeline, Move(P1, 1), 0.05f, 0.2f));
         List<TimedCoopStep> steps = Advance(timeline, 0.2f);
 
         Assert.IsTrue(lanes.IsMerged);
@@ -280,7 +280,7 @@ public class CoopInputTimelineTests
         Advance(timeline, 0.1f);
         AssertLanes(lanes, 3, 1);
 
-        Assert.IsTrue(Receive(timeline, Move(P1, -1), 0f, 0.15f));
+        Assert.AreEqual(InputArrival.Late, Receive(timeline, Move(P1, -1), 0f, 0.15f));
         Advance(timeline, 0.15f);
         Advance(timeline, 0.5f);
 
@@ -296,7 +296,7 @@ public class CoopInputTimelineTests
         var lanes = new CoopLanes(1, 3);
         var timeline = new CoopInputTimeline(lanes);
 
-        Assert.IsTrue(timeline.Receive(Move(P1, 1), 1f, 1.0625f, EXACT_L, 0f));
+        Assert.AreEqual(InputArrival.OnTime, timeline.Receive(Move(P1, 1), 1f, 1.0625f, EXACT_L, 0f));
         Advance(timeline, 1.0625f);
 
         AssertLanes(lanes, 2, 3);
@@ -309,7 +309,7 @@ public class CoopInputTimelineTests
         var timeline = new CoopInputTimeline(lanes);
 
         // 반영 예정 시각 1.0625보다 0.109375 늦다 (한도 0.125 미만).
-        Assert.IsTrue(timeline.Receive(Move(P1, 1), 1f, 1.171875f, EXACT_L, EXACT_LIMIT));
+        Assert.AreEqual(InputArrival.Late, timeline.Receive(Move(P1, 1), 1f, 1.171875f, EXACT_L, EXACT_LIMIT));
         Advance(timeline, 1.171875f);
 
         AssertLanes(lanes, 2, 3);
@@ -322,7 +322,7 @@ public class CoopInputTimelineTests
         var lanes = new CoopLanes(1, 3);
         var timeline = new CoopInputTimeline(lanes);
 
-        Assert.IsFalse(timeline.Receive(Move(P1, 1), 1f, arrivalTime, EXACT_L, EXACT_LIMIT));
+        Assert.AreEqual(InputArrival.Dropped, timeline.Receive(Move(P1, 1), 1f, arrivalTime, EXACT_L, EXACT_LIMIT));
         List<TimedCoopStep> steps = Advance(timeline, arrivalTime);
         steps.AddRange(Advance(timeline, 5f));
 
@@ -337,8 +337,8 @@ public class CoopInputTimelineTests
         var lanes = new CoopLanes(1, 3);
         var timeline = new CoopInputTimeline(lanes);
 
-        Assert.IsFalse(Receive(timeline, Move(P1, 1), 0f, 0.5f));
-        Assert.IsTrue(Receive(timeline, Move(P2, -1), 0.45f, 0.5f));
+        Assert.AreEqual(InputArrival.Dropped, Receive(timeline, Move(P1, 1), 0f, 0.5f));
+        Assert.AreEqual(InputArrival.OnTime, Receive(timeline, Move(P2, -1), 0.45f, 0.5f));
         Advance(timeline, 1f);
 
         AssertLanes(lanes, 1, 2);
@@ -368,7 +368,7 @@ public class CoopInputTimelineTests
         var timeline = new CoopInputTimeline(lanes);
         Advance(timeline, 1f);
 
-        Assert.IsTrue(timeline.Receive(Move(P1, 1), 1f, 1f, 0f, LIMIT));
+        Assert.AreEqual(InputArrival.OnTime, timeline.Receive(Move(P1, 1), 1f, 1f, 0f, LIMIT));
         List<TimedCoopStep> steps = Advance(timeline, 1f);
         AssertLanes(lanes, 1, 3);
         Assert.AreEqual(0, steps.Count, "판정할 새 시각이 없다");
@@ -390,7 +390,7 @@ public class CoopInputTimelineTests
         Receive(timeline, Split(P2), 0.945f, 0.95f);
         Advance(timeline, 1f);
 
-        Assert.IsTrue(Receive(timeline, Split(P1), 0.9f, 1f), "준비: 한도 미만으로 늦음");
+        Assert.AreEqual(InputArrival.Late, Receive(timeline, Split(P1), 0.9f, 1f), "준비: 한도 미만으로 늦음");
         List<TimedCoopStep> steps = Advance(timeline, 1.016f);
 
         TimedCoopStep split = steps.Find(s => s.Result.Player1Split || s.Result.Player2Split);
@@ -412,7 +412,7 @@ public class CoopInputTimelineTests
         float dueTime = pressedTime + L;
         float arrivalTime = dueTime + LIMIT;
 
-        Assert.IsFalse(Receive(timeline, Move(P1, 1), pressedTime, arrivalTime));
+        Assert.AreEqual(InputArrival.Dropped, Receive(timeline, Move(P1, 1), pressedTime, arrivalTime));
     }
 
     [TestCase(-1)]
@@ -440,5 +440,37 @@ public class CoopInputTimelineTests
         Advance(timeline, 1f);
 
         Assert.Throws<System.ArgumentOutOfRangeException>(() => Receive(timeline, Move(P1, 1), 0.5f, 0.9f));
+    }
+
+    // ---- 온라인 호스트의 처음 값 (S-402, D-024) ----
+
+    [TestCase(10.03f, InputArrival.OnTime)]
+    [TestCase(10.06f, InputArrival.OnTime)]
+    [TestCase(10.1f, InputArrival.Late)]
+    [TestCase(10.2f, InputArrival.Dropped)]
+    public void GuestInput_WithHostMarginAndLimit_ReportsArrival(float arrival, InputArrival expected)
+    {
+        // 호스트는 게스트 입력을 같은 판정 코드에 전송 여유·한도로 넣는다.
+        var timeline = new CoopInputTimeline(new CoopLanes(1, 3));
+
+        Assert.AreEqual(expected, timeline.Receive(new CoopInput(P2, -1, false), 10f, arrival, L, LIMIT));
+    }
+
+    [Test]
+    public void HostAndGuestInputs_PressedTogether_AreJudgedTogetherAfterMargin()
+    {
+        // 호스트(P1 1→2)와 게스트(P2 3→2)가 같은 시각에 눌렀고 게스트 입력이 여유 안에 도착했다 → 함께 판정해 가운데에서 합체 확인.
+        var lanes = new CoopLanes(1, 3);
+        var timeline = new CoopInputTimeline(lanes);
+        timeline.Receive(Move(P1, 1), 10f, 10f, L, LIMIT);
+        timeline.Receive(Move(P2, -1), 10f, 10.03f, L, LIMIT);
+
+        timeline.Advance(10.05f, COOLDOWN, W);
+        Assert.AreEqual(1, lanes.Player1Lane, "반영 예정 시각 전에는 판정하지 않는다");
+
+        var steps = timeline.Advance(10.07f, COOLDOWN, W);
+        Assert.AreEqual(1, steps.Count, "같은 시각 한 번에 판정");
+        Assert.AreEqual((float)(10f + L), steps[0].Time);
+        AssertLanes(lanes, 2, 2);
     }
 }

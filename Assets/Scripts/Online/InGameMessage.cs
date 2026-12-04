@@ -14,6 +14,14 @@ public enum InGameMessageType : byte
     Record = 8
 }
 
+/// <summary>호스트가 게스트에 알리는 스테이지 상태 (S-402, D-024). 바이트 값은 메시지 형식이다.</summary>
+public enum StageSyncKind : byte
+{
+    GameOver = 1,
+    Clearing = 2,
+    Cleared = 3
+}
+
 /// <summary>
 /// 인게임 동기화 메시지 하나 (S-402, D-024). 종류마다 쓰는 필드만 채운다. 시각은 모두 호스트 시계(공통 시간)이고,
 /// 핑의 보낸 시각만 게스트 시계다.

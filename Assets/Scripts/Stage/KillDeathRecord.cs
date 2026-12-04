@@ -137,5 +137,6 @@ public readonly struct KillDeathSnapshot : System.IEquatable<KillDeathSnapshot>
 
     public override int GetHashCode() => (((Player1Deaths * 397) ^ Player1Kills) * 397 ^ Player2Deaths) * 397 ^ Player2Kills;
 
+    /// <summary>테스트 실패 메시지·디버그용 표기(사망/암살). 자동 테스트 STATE 줄은 이 값에 기대지 않고 <c>AutoTestStateLine.Record</c>가 만든다.</summary>
     public override string ToString() => $"p1={Player1Deaths}/{Player1Kills} p2={Player2Deaths}/{Player2Kills}";
 }

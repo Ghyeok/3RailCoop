@@ -41,7 +41,7 @@ public class AutoTestScenarioPlaybackTests
         public float ClearMargin;
         public float AssassinationWindow;
 
-        public float CycleZ(int index) => OnlineStageRules.CycleSpawnZ(0f, index, Interval, Speed, SpawnDistance);
+        public float CycleZ(int index) => StageTiming.CycleSpawnZ(0f, index, Interval, Speed, SpawnDistance);
 
         public float ClearTime => (CycleZ(Cycles.FindLastIndex(cycle => cycle != 0)) + ClearMargin) / Speed;
     }
@@ -248,7 +248,7 @@ public class AutoTestScenarioPlaybackTests
                     continue;
                 }
 
-                Assert.IsTrue(timeline.Receive(input.Input, input.Time, now, stage.Margin, stage.LateLimit), $"{input.Time}초 입력이 버려짐");
+                Assert.AreNotEqual(InputArrival.Dropped, timeline.Receive(input.Input, input.Time, now, stage.Margin, stage.LateLimit), $"{input.Time}초 입력이 버려짐");
                 pending.RemoveAt(i);
             }
 
@@ -350,7 +350,7 @@ public class AutoTestScenarioPlaybackTests
     {
         for (int lane = CoopLanes.LEFT_LANE; lane <= CoopLanes.RIGHT_LANE; lane++)
         {
-            if (Mathf.Approximately(ObstacleCycle.GetLaneX(lane, centerLaneX, laneSpacing), x)) return lane;
+            if (Mathf.Approximately(RailLayout.LaneX(lane, centerLaneX, laneSpacing), x)) return lane;
         }
 
         Assert.Fail($"x={x}는 레일 위치가 아닙니다");

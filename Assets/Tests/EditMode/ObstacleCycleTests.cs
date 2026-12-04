@@ -56,12 +56,4 @@ public class ObstacleCycleTests
         Assert.IsFalse(ObstacleCycle.TryGetLanes(123, lanes));
         Assert.IsEmpty(lanes);
     }
-
-    [TestCase(1, -4f)]
-    [TestCase(2, 0f)]
-    [TestCase(3, 4f)]
-    public void GetLaneX_MapsLaneToRailCenter(int lane, float expectedX)
-    {
-        Assert.AreEqual(expectedX, ObstacleCycle.GetLaneX(lane, 0f, 4f));
-    }
 }

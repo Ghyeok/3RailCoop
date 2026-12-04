@@ -7,9 +7,9 @@ using System.Collections.Generic;
 /// </summary>
 public class CoopLanes
 {
-    public const int LEFT_LANE = 1;
-    public const int CENTER_LANE = 2;
-    public const int RIGHT_LANE = 3;
+    public const int LEFT_LANE = RailLayout.LEFT;
+    public const int CENTER_LANE = RailLayout.CENTER;
+    public const int RIGHT_LANE = RailLayout.RIGHT;
 
     private readonly int player1StartLane;
     private readonly int player2StartLane;

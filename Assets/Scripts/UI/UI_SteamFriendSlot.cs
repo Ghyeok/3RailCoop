@@ -50,5 +50,8 @@ public class UI_SteamFriendSlot : MonoBehaviour
     private void OnDestroy()
     {
         avatarImageLoaded?.Dispose();
+
+        // 아바타 텍스처는 이 슬롯이 만든 것이라 팝업을 닫을 때 함께 지운다. LobbyScene은 내려가지 않아 자동으로 정리되지 않는다.
+        if (loadedAvatar != null) Destroy(loadedAvatar);
     }
 }

@@ -9,7 +9,7 @@
 - 목표: MVP 완료 (D-007) 뒤에는 로컬 플레이 다듬기를 우선합니다(D-011). Steam·2PC 항목은 환경이 준비되면 `낮음` 묶음으로 진행합니다.
 - MVP 체크리스트(SPEC): S-101(PR #9)·S-301(PR #10)·S-103(PR #11)·S-203(PR #12)·S-302(PR #13)·S-304(PR #14)를 모두 완료했습니다. **MVP를 완료했습니다 (2026-11-23).** 사용자 전체 플레이 8항목을 통과했습니다.
 - 우선순위(D-011, PR #17): 높음 S-502 → S-602(→ S-306 → S-603 추가), 보통 S-201 → S-202(D-018), 낮음 S-401 [수동] → S-403 → S-701 → S-402(S-501 합침, D-024) → S-601 → S-702 → S-703 → S-704. `수동 대기` 상태가 있습니다.
-- 최신 요청(2026-12-03): 기본 구현을 마친 뒤 코드베이스를 파악하자는 사용자 제안으로, 설치한 스킬 `thermo-nuclear-code-quality-review`(pstack, 전역 설치)로 `Assets/Scripts` 전체를 점검했습니다(수정 없이 후보 목록만 만들었고, 결과는 아래 5절에 있습니다). 이어서 사용자 요청으로 `Assets/Scripts` 루트 스크립트를 기능별 폴더로 옮겼습니다(chore PR #46). 2026-12-04부터 사용자가 점검 2장의 다섯 문제를 **직접 코드로 고치고, AI는 단계마다 수정 위치·이유를 가르치고 리뷰·테스트·`/code-review high`·PR을 맡습니다.** 1단계(죽은 코드·그림자 상태)는 chore PR #48로 병합했습니다. 이 PC(데스크톱, Steam `혁건`)가 호스트 A이고, 사용자 노트북(Steam `Konyaku`)이 게스트 B입니다. S-703(`후보`, 완료 기준 승인 필요)은 정리 뒤로 미뤄져 있습니다.
+- 최신 요청(2026-12-03): 기본 구현을 마친 뒤 코드베이스를 파악하자는 사용자 제안으로, 설치한 스킬 `thermo-nuclear-code-quality-review`(pstack, 전역 설치)로 `Assets/Scripts` 전체를 점검했습니다(수정 없이 후보 목록만 만들었고, 결과는 아래 5절에 있습니다). 이어서 사용자 요청으로 `Assets/Scripts` 루트 스크립트를 기능별 폴더로 옮겼습니다(chore PR #46). 1단계(죽은 코드·그림자 상태)는 사용자가 직접 고쳐 chore PR #48로 병합했습니다. **2026-12-04 사용자 요청으로 방식을 바꿨습니다: 점검 문서(`Docs/CodeReview/2026-12-02/`)의 제안 전부(2PC가 필요한 온라인·Steam·자동 테스트 정리 포함)를 AI가 직접 고칩니다.** 진행 상황은 2절에 있습니다. 이 PC(데스크톱, Steam `혁건`)가 호스트 A이고, 사용자 노트북(Steam `Konyaku`)이 게스트 B입니다. S-703(`후보`, 완료 기준 승인 필요)은 정리 뒤로 미뤄져 있습니다.
 - 문서 작업(2026-12-04): 사용자 요청으로 Notion 글쓰기 가이드를 지웠고(PR #49), `AGENTS.md`와 `Docs`의 문서를 격식체로 바꿨습니다(PR #50, 내용은 바꾸지 않고 문체·문맥·표현만 고침). 이어서 그 작업 중 찾은 오래되거나 서로 맞지 않는 내용을 고쳤습니다(PR #51, PR #50 위에 쌓음).
 - 사용자 질문(2026-12-01): B에서 Smart App Control(SAC)을 켜도 빌드를 자동 테스트할 방법을 물었습니다. 지금 B는 SAC를 껐습니다(`VerifiedAndReputablePolicyState=0`). 답변 요지: SAC는 서명 없는 코드를 막으므로, 켠 채로 돌리려면 빌드의 exe·DLL 전부를 Microsoft 신뢰 루트 CA 인증서나 Microsoft Artifact Signing(구 Trusted Signing, 유료)으로 서명해야 합니다(자체 서명은 안 되며, 서명해도 평판 때문에 막혔다는 보고가 있습니다). 최신 Windows 11(24H2/25H2 누적 업데이트)은 재설치 없이 SAC를 다시 켤 수 있다고 보도되었으므로, 테스트하는 동안만 끄는 방법도 있습니다. Steam으로 배포해도 SAC 검사는 피할 수 없습니다(SmartScreen 경고만 덜어 줍니다). 사용자 요청으로 새 섹션 M9 출시 준비에 S-901(출시 빌드 코드 서명과 SAC 실행 확인) `후보`를 추가했습니다. 개발 중에는 B의 SAC를 꺼 둡니다.
 - 사용자 선호: 모든 답을 한국어로 씁니다(2026-12-01 다시 요청). 문서(저장소 문서, PR 본문, 커밋 메시지, Notion 글, 보고서)는 격식체(~합니다, ~입니다)로 씁니다(2026-12-04).
@@ -20,7 +20,12 @@
 
 ## 2. 진행 중인 SPEC 항목
 
-- 진행 중인 항목이 없습니다. `수동 대기` 항목도 없습니다.
+- 진행 중인 SPEC 항목이 없습니다. `수동 대기` 항목도 없습니다.
+- 진행 중인 chore: 코드 점검 적용(2026-12-04, 사용자 결정: 전부 AI가 수정, 아바타 텍스처 누수는 함께 고치고 불러오는 중 끊김 장애물은 S-708 `후보`). 단계마다 브랜치를 앞 단계 위에 쌓아 로컬 커밋만 하고, push·PR·병합은 마지막 보고 뒤 사용자 승인을 받아 진행합니다.
+  - 2단계 `chore/review-cleanup-no2pc`(로컬 커밋): 01 F4 1단계(`RailLayout`, 씬 레일 값 일치 테스트), 02 F3(`CoopInputTimeline.Receive`가 `InputArrival` 반환, `ClassifyGuestInput` 삭제, 호스트 자기 입력도 `ClampPressedTime`), 02 F4(`OnlineStageRules`를 `OnlineRole`·`LaneSnapshot`·`StageTiming`·`OnlineInputRules`·`StageSyncKind`로 나눔, `ClearsOnDisconnect` 인라인), 04 F3(`AutoTestLog` 상수·`AutoTestStateLine`), 01 F8(1)(PlayMode 클리어 테스트 스포너에 `stageClock`)·(2)(`CoopController.IsReady`), 아바타 텍스처 누수 수정, SPEC S-708 `후보`. EditMode 508·PlayMode 71 통과. 리뷰(high) important 0, nit 4 중 3 수정(`ToOutcome` 명시 case, `KillDeathSnapshot.ToString` 복원, `RailLayout` 주석), 1 미수정(`ClearsOnDisconnect` 인라인은 02 F4 제안, PlayMode `Disconnect_WhileClearing_*`가 보호).
+  - 3단계(다음, 2단계 위에 쌓음): 01 F1(`ObstacleSchedule`·`ClearPoint`, `StageClearTiming`·`StageProgress.EstimateLastObstacleZ`·`StagePatternPlanner.GetClearDistance` 삭제, 스포너 공개 멤버는 위임 속성으로 유지), 01 F3(`PatternIssue`·`ResolveCycles`·`Plan.Cycles`, 난수 호출 순서·로그 순서 유지), 01 F5 작은 대안(`RefreshHud` 하나).
+  - 4단계(2PC 필요): 온라인(02 F1 `InGameSession`, 02 F2 a~d와 01 F2·F7, 02 F5, 02 F6), Steam(03 F1~F5, F7 순수 부분, F8), 자동 테스트(04 F2 단계 판정 → S-802 해소, F1, F4~F6, F7 asmdef, nit). 끝나면 2PC 한 회차(전 시나리오 + 창 닫기 끊김·Esc)를 B 세션과 돌립니다.
+  - AI가 정한 기본값(보고 때 '가정'): `UIManager` 유지(O-08 미결), 스포너 시계 없는 모드 유지(01 F8(3) 결정 필요), 04 F7 asmdef는 출시 제외 조건 없이, 01 F4 2단계 보류, `Math.Sign` 중복 유지, S-401 시간 초과 수동 재수행 여부는 사용자 결정 대기.
 - 참고: Input System이 Game 뷰 포커스를 요구하므로, 에디터가 뒤에 있으면 `runtime simulate_key` 입력이 무시됩니다. Git Bash에서 `/Player1` 같은 hierarchy 경로는 `MSYS_NO_PATHCONV=1`로 전달합니다.
 
 ## 3. 완료한 작업과 검증 결과
@@ -74,7 +79,7 @@
 
 ## 4. 다음 할 일
 
-1. 다음은 코드 점검 후속 2단계입니다(5절). 사용자가 코드를 고치고, AI는 수정 위치·이유를 안내하고 리뷰·테스트·`/code-review high`·PR을 맡습니다. S-703(두 PC Steam 전체 흐름 검증, `[수동]`, `후보`)은 정리 뒤로 미뤘습니다. S-703은 완료 기준을 승인받아 `대기`로 바꾼 뒤 착수합니다. M1~M7의 `[수동]` 절차 재수행이 포함되어 범위가 크므로, 자동 테스트 시나리오로 대신할 부분과 사람이 볼 부분을 착수 전에 정합니다.
+1. 다음은 코드 점검 적용 3단계입니다(2절). S-703(두 PC Steam 전체 흐름 검증, `[수동]`, `후보`)은 정리 뒤로 미뤘습니다. S-703은 완료 기준을 승인받아 `대기`로 바꾼 뒤 착수합니다. M1~M7의 `[수동]` 절차 재수행이 포함되어 범위가 크므로, 자동 테스트 시나리오로 대신할 부분과 사람이 볼 부분을 착수 전에 정합니다.
 2. S-402 뒤로 미룬 것(D-024·D-025): 게스트 보완 연출(누르자마자 소리·표시)과 전송 여유·늦은 입력 한도 값은 2PC 플레이 테스트로 정합니다(시점은 사용자가 정합니다). 끊김 감지 지연(정상 종료는 대개 즉시, 강제 종료·단절은 Steam 기본 10초)은 유지하기로 했습니다.
 3. 참고: 사용자는 네트워크 구현을 연출·콘텐츠·수치 조정보다 먼저 하는 데 동의했습니다(2026-11-30 대화). 순서는 SPEC 착수 순서(D-011)를 따릅니다. `후보` S-404(Steam 종료·재시작 뒤 복구)·S-705(시작 실패 로그)·S-707(인게임 중 새 참가 막기)·S-802(자동 테스트 마지막 시도 클리어 확정 중 끊김)는 완료 기준 승인과 착수 순서 위치가 필요합니다.
 4. S-403 리뷰에서 보고만 한 것: 초기화 실패 종류(버전 불일치, 관리자 권한 실행 등)를 구분한 팝업은 없습니다(원인은 로그에 남깁니다). Steam 준비 확인이 1초 간격이라서 30초 경계에서 최대 1초 늦게 볼 수 있습니다.
@@ -87,12 +92,13 @@
 - **상기 의무 (D-020, 사용자 요청):** 이동 쿨타임을 합체 확인 시간보다 짧게 정하거나 바꾸는 논의가 나오면, 상대 레일에 들어간 플레이어가 쿨타임이 끝난 뒤 누른 이동도 확인 중에는 버려진다는 문제를 사용자에게 다시 알립니다.
 - 전제(D-018): 레일 이동 애니메이션은 보이는 모습에만 넣고, 판정은 순간이동으로 둡니다. 기획 문서에는 적지 않습니다.
 - 리뷰 제안: Steamworks.NET을 필수로 참조하므로 PC 외 플랫폼으로 빌드할 수 없습니다. 다른 플랫폼을 지원할 때 SPEC 항목을 추가합니다.
-- 코드 점검 후속 진행(2026-12-04): 사용자가 직접 고치는 4단계 순서로 진행합니다. 1단계 3번 문제(`UIBase`·`CloseAllPopups`·카메라 `ResetToStart`·`latestCycleIndex`)를 완료했습니다(PR #48). 다음은 2단계 2번 문제 로컬 쪽(레일 배치 값 한 곳 `CoopController`·`ObstacleSpawner`의 `centerLaneX`·`laneSpacing`, 입력 경계 계산 중복 `OnlineStageRules.ClassifyGuestInput`·`CoopInputTimeline.Receive`), 3단계 1번+5번(클리어 지점 규칙 순수 C# `ClearPoint`, 테스트를 EditMode로 옮겨 리플렉션 줄이기), 4단계 4번+온라인 쪽(역할 분기 원인 제거, 시도 시작·시도 번호 하나로, `SteamLobby` 그림자 상태, 2PC 필요)입니다. 단계마다 최신 main에서 `chore/<주제>` 브랜치를 만듭니다. 아래 ②는 chore로, ①은 하기로 정해진 셈입니다. ③④는 아직 결정을 기다립니다.
+- 코드 점검 적용(2026-12-04): 아래 정할 것 ①~④를 사용자가 정했습니다. ① 합니다 ② chore로 합니다 ③ 2PC가 필요한 정리도 S-703 전에 AI가 모두 합니다 ④ 텍스처 누수는 2단계에서 고치고, 불러오는 중 끊김 장애물은 S-708 `후보`로 올렸습니다. 진행 상황은 2절에 있습니다.
 - 코드 점검 결과(2026-12-03): 점검 결과 규칙이 MonoBehaviour 안에 남은 곳(D-017 클리어 지점, D-024 온라인 처리, Steam 로비 시간 초과·늦은 응답, 자동 테스트 실패 순서), 중복 개념(시도 시작 순서·시도 번호 이중 집계·`LeaveLobby` 두 벌·레일 배치 값 두 곳·입력 경계 계산), 쓰지 않는 상태와 코드(`UIBase`, `UIManager.CloseAllPopups`, `SteamLobby.connectedClientIds`, 효과 없는 카메라 `ResetToStart` 호출), 비공개 멤버를 리플렉션으로 읽는 PlayMode 테스트가 나왔습니다. 의심 버그는 2건입니다. 친구 초대 팝업이 아바타 `Texture2D`를 파괴하지 않는 누수(확인됨, 낮음)와, 씬을 불러오는 중 NGO가 멈추면 `OnPeerDisconnected` 뒤 `ObstacleSpawner.Start`의 `BeginAttempt`가 멈춘 화면에서 장애물 생성을 다시 켜는 문제(재현 안 함, S-702의 '불러오는 중 끊김'과 같은 경로)입니다. 정할 것: ① 2PC 없는 정리와 로컬 규칙 순수 C# 분리를 S-703 전에 할지(AI 추천: 합니다) ② SPEC 항목으로 할지 chore로 할지 ③ 2PC가 필요한 온라인·Steam·자동 테스트 정리를 S-703 전에 묶을지, S-404·S-707·S-802에 나눠 실을지 ④ 의심 버그 2건을 SPEC `후보`로 올릴지. 보고서: `Docs/CodeReview/2026-12-02/`(요약 `00_summary.md`, 영역별 `01_core.md`·`02_online.md`·`03_steam_ui.md`·`04_autotest.md`, 경로는 PR #46 이전 기준).
 
 ## 6. 작업 트리 상태와 임시 작업
 
-- 현재 브랜치: `main` (docs PR #50·#51 병합 후).
+- 현재 브랜치: `chore/review-cleanup-no2pc` (main `e54bb45`에서 분기, 로컬 커밋만, push 전). 다음 단계 브랜치는 이 브랜치 위에 쌓습니다.
+- 임시 작업: scratchpad `run_tests.sh`(Unity 테스트 실행·결과 대기)와 테스트 출력 사본. 소멸 조건: 코드 점검 적용 작업의 PR을 만들기 직전에 지웁니다.
 - 미커밋 변경: `ProjectSettings/ProjectSettings.asset`은 줄바꿈 차이로만 변경 표시됩니다(내용 diff 없음, 빌드로 생긴 `preloadedAssets`는 되돌렸습니다). `Assets/Maplestory Bold SDF.asset`은 테스트·Play 실행으로 바뀐 동적 아틀라스이고, AI의 되돌리기 명령은 권한 설정에 막혔습니다. 둘 다 커밋하지 않습니다. 주의: 빌드에는 작업 트리의 이 폰트 에셋이 들어갑니다(S-402 빌드에서는 문제가 없었습니다).
 - 주의: 씬 파일에 사용자 변경과 작업 변경이 섞이면, 사용자 줄만 main 값으로 바꾼 사본을 `git hash-object -w --path=<씬> <사본>`과 `git update-index --cacheinfo`로 stage해 작업 트리의 사용자 값을 보존합니다.
 - 주의: 빌드하면 `ProjectSettings/ProjectSettings.asset`의 `preloadedAssets`에 Input System 액션 에셋이 남습니다. 작업과 무관하므로 되돌립니다.

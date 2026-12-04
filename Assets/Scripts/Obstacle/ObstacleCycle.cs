@@ -5,9 +5,8 @@ using System.Collections.Generic;
 /// </summary>
 public static class ObstacleCycle
 {
-    private const int MIN_LANE = 1;
-    private const int MAX_LANE = 3;
-    private const int CENTER_LANE = (MIN_LANE + MAX_LANE) / 2;
+    private const int MIN_LANE = RailLayout.LEFT;
+    private const int MAX_LANE = RailLayout.RIGHT;
     private const int ALL_LANES_MASK = (1 << (MAX_LANE - MIN_LANE + 1)) - 1;
 
     /// <summary>
@@ -52,14 +51,6 @@ public static class ObstacleCycle
         if (usedMask == ALL_LANES_MASK) return Fail(lanes);
 
         return true;
-    }
-
-    /// <summary>
-    /// 레일 번호(1~3)를 월드 X 좌표로 변환한다. 중앙 레일이 centerLaneX다.
-    /// </summary>
-    public static float GetLaneX(int lane, float centerLaneX, float laneSpacing)
-    {
-        return centerLaneX + (lane - CENTER_LANE) * laneSpacing;
     }
 
     private static bool Fail(List<int> lanes)

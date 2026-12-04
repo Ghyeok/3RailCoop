@@ -290,7 +290,9 @@ public class StageController : MonoBehaviour
         connectionLost = true;
         Debug.Log($"상대와 연결이 끊겨 멈춥니다: 상태 {run.State}, 시각 {coopController.PositionTime:0.000}, 진행 거리 {coopController.TravelledDistance:0.00}");
 
-        if (OnlineStageRules.ClearsOnDisconnect(run.State))
+        // 클리어가 확정(Clearing)된 뒤면 장애물이 사라지기를 기다리지 않고 바로 클리어 화면으로 확정한다.
+        // 진행 중이면 그 자리에서 멈추기만 하고, 게임 오버·클리어 화면이면 그대로 둔다 (D-024).
+        if (run.State == StageState.Clearing)
         {
             CompleteClear(null);
         }
