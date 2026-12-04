@@ -13,7 +13,6 @@ Unity 기반 Steam 2인 협동 게임 (3 Rail Coop). Unity 6000.3.8f1, Netcode f
 | `Docs/DECISION.md` | 애매한 요구사항에 대해 사용자가 직접 내린 결정과 미결 사항 | 결정이 나거나 미결 사항이 생길 때 |
 | `Docs/HANDOFF.md` | 세션·컨텍스트가 초기화되어도 작업을 이어가기 위한 현재 상태 스냅샷 | 아래 'HANDOFF 갱신' 참고 |
 | `Docs/Game_Design.md` | 게임 기획 (무엇을 만드는가) | 기획 규칙이 바뀔 때 |
-| `Docs/Notion_Writing_Guide.md` | Notion 개발 일지 작성 기준 | Notion 문서 작성 시 |
 | `Docs/TwoPC_AutoTest.md` | 2PC 자동 검증 절차 (자동 테스트 모드 실행 인자, 두 PC Claude 세션의 역할·메시지·로그 비교) | 2PC [수동] 항목을 두 세션이 진행할 때 참고, 절차가 바뀔 때 갱신 |
 
 - 레포의 문서를 기준(source of truth)으로 한다. Notion 원본 기획서와 달라도 레포 문서를 따른다.
@@ -114,8 +113,3 @@ Unity 기반 Steam 2인 협동 게임 (3 Rail Coop). Unity 6000.3.8f1, Netcode f
 - 문제 해결을 위해 임시 파일이나 테스트 코드를 작성하는 것은 허용되나, 해당 임시 작업에는 반드시 소멸 조건(예: 'DB 연결 확인 후 삭제')을 명시해야 한다.
 - 해당 작업 목표가 달성되거나 PR을 생성하기 직전에, 에이전트는 스스로 작성한 임시 코드를 찾아 모두 삭제하고 원래 상태로 복구해야 한다.
 - 남아 있는 임시 작업과 소멸 조건은 HANDOFF에 기록한다.
-
-# Notion
-
-- 사용자가 Notion 글 작성을 요청하면 `Docs/Notion_Writing_Guide.md`를 참고한다.
-- 새로운 Notion 문서를 작성하면 가이드의 참고 문서 목록에 해당 문서 링크를 추가한다.
