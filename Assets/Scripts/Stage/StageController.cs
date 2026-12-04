@@ -41,11 +41,9 @@ public class StageController : MonoBehaviour
     private readonly StageProgress progress = new StageProgress();
 
     private OnlineRole role = OnlineRole.Local;
-    private InGameNetwork network;
 
-    // 이 PC가 시작한 온라인 시도 수. 호스트는 시도 번호를 1부터 차례로 정해 두 PC 모두 시도마다 BeginOnlineAttempt를 부르므로,
-    // 지금 시도 번호와 같다(게스트가 받은 기록의 시도 확인에 쓴다).
-    private int onlineAttemptCount;
+    // 온라인 첫 시도를 시작했는지. 그 뒤의 시도는 재시도로 센다.
+    private bool startedOnlineAttempt;
     private bool connectionLost;
 
     // 호스트가 대기방 복귀를 고른 뒤에는 씬이 내려갈 때까지 재시도·복귀 키를 받지 않는다 (S-702).
@@ -61,11 +59,17 @@ public class StageController : MonoBehaviour
     /// <summary>상대와 연결이 끊겨 그 자리에서 멈췄는지 (D-024).</summary>
     public bool IsConnectionLost => connectionLost;
 
-    /// <summary>호스트가 게임 오버·클리어 확정·클리어 화면을 정하면 위치를 계산한 시각과 함께 알린다 (게스트에 보냄, S-402).</summary>
+    /// <summary>
+    /// 게임 오버·클리어 확정·클리어 화면을 정하면 위치를 계산한 시각과 함께 알린다. 온라인 호스트는 이 값을 게스트에 보낸다 (S-402).
+    /// 게스트는 판정하지 않지만, 호스트가 보낸 클리어 화면을 적용할 때도 알린다(보내지 않는다).
+    /// </summary>
     public event Action<StageSyncKind, double> StageJudged;
 
-    /// <summary>호스트가 사망을 기록해 사망·암살 횟수가 정해졌을 때 (게스트에 보냄, S-601). 같은 충돌의 두 번째 사망은 게임 오버를 알린 뒤에 온다.</summary>
+    /// <summary>사망을 기록해 사망·암살 횟수가 정해졌을 때. 온라인 호스트는 이 값을 게스트에 보낸다 (S-601). 같은 충돌의 두 번째 사망은 게임 오버를 알린 뒤에 온다.</summary>
     public event Action<KillDeathSnapshot> RecordJudged;
+
+    /// <summary>온라인 호스트가 게임 오버·클리어 화면에서 재시도를 골랐을 때. InGameNetwork가 다음 시도를 정해 두 PC가 함께 출발한다 (D-024).</summary>
+    public event Action RetryRequested;
 
     /// <summary>온라인 호스트가 게임 오버·클리어 화면에서 대기방 복귀를 골랐을 때 (S-702). 씬 전환은 LobbyScene의 흐름이 맡는다.</summary>
     public event Action ReturnToRoomRequested;
@@ -107,9 +111,8 @@ public class StageController : MonoBehaviour
     }
 
     /// <summary>온라인 인게임으로 전환한다 (S-402). 첫 Update 전에 부르며, 이 컴포넌트의 Awake보다 먼저 불려도 된다.</summary>
-    public void AttachNetwork(InGameNetwork inGameNetwork, OnlineRole onlineRole)
+    public void AttachNetwork(OnlineRole onlineRole)
     {
-        network = inGameNetwork;
         role = onlineRole;
         RefreshHud();
     }
@@ -142,7 +145,7 @@ public class StageController : MonoBehaviour
 
             if (run.State == StageState.Clearing)
             {
-                if (role == OnlineRole.Host) StageJudged?.Invoke(StageSyncKind.Clearing, coopController.PositionTime);
+                StageJudged?.Invoke(StageSyncKind.Clearing, coopController.PositionTime);
 
                 // 기다릴 장애물이 없으면(설정 오류) 판정한 프레임에 바로 클리어 화면을 띄운다.
                 TryShowClear();
@@ -197,7 +200,7 @@ public class StageController : MonoBehaviour
 
         if (role == OnlineRole.Host)
         {
-            if ((run.State == StageState.GameOver || run.State == StageState.Cleared) && network != null) network.RequestNextAttempt();
+            if (run.State == StageState.GameOver || run.State == StageState.Cleared) RetryRequested?.Invoke();
             return;
         }
 
@@ -205,14 +208,7 @@ public class StageController : MonoBehaviour
         bool resetRecord = run.State == StageState.Cleared;
         if (!run.Restart()) return;
 
-        record.StartNextAttempt(resetRecord);
-        progress.Reset();
-
-        // 스포너가 첫 사이클을 기준 오브젝트 위치에서 바로 생성하므로, 위치를 모두 되돌린 뒤 생성을 다시 시작한다.
-        coopController.ResetToStart();
-        coopController.enabled = true;
-        if (obstacleSpawner != null) obstacleSpawner.Restart();
-        RefreshHud();
+        StartAttempt(coopController.ClockNow, resetRecord, ObstacleSpawner.NewRandomSeed(), null);
     }
 
     /// <summary>
@@ -225,18 +221,27 @@ public class StageController : MonoBehaviour
 
         // 첫 시도라도 진행 중이 아니면(출발 전에 상태가 바뀐 경우) 처음 상태로 되돌린다.
         // 시도는 호스트가 정하므로, 이전 시도가 끝나기 전에 받았어도 경고만 남기고 처음 상태에서 시작한다.
-        if (onlineAttemptCount > 0 || run.State != StageState.Playing)
+        bool resetRecord = false;
+        if (startedOnlineAttempt || run.State != StageState.Playing)
         {
-            bool resetRecord = run.State == StageState.Cleared;
+            resetRecord = run.State == StageState.Cleared;
             if (run.State != StageState.GameOver && run.State != StageState.Cleared)
                 Debug.LogWarning($"스테이지가 끝나기 전에 다음 시도를 받았습니다 (상태 {run.State}).", this);
             run.Reset();
-            record.StartNextAttempt(resetRecord);
         }
 
-        onlineAttemptCount++;
-        progress.Reset();
+        startedOnlineAttempt = true;
+        StartAttempt(startTime, resetRecord, seed, patternOrder);
+    }
 
+    /// <summary>
+    /// 로컬 재시도와 온라인 시도가 함께 쓰는 시도 시작이다. 기록을 다음 시도로 넘기고(resetRecord면 0부터), 진행 바·플레이어·장애물을
+    /// 처음으로 되돌려 startTime에 출발한다. 스포너가 첫 사이클을 기준 오브젝트 위치에서 바로 생성하므로, 위치를 모두 되돌린 뒤 생성을 다시 시작한다.
+    /// </summary>
+    private void StartAttempt(double startTime, bool resetRecord, int seed, ObstacleSpawner.PatternOrder? patternOrder)
+    {
+        record.StartNextAttempt(resetRecord);
+        progress.Reset();
         coopController.BeginAttempt(startTime);
         if (obstacleSpawner != null) obstacleSpawner.Restart(seed, patternOrder);
         RefreshHud();
@@ -265,11 +270,12 @@ public class StageController : MonoBehaviour
     }
 
     /// <summary>
-    /// 게스트: 호스트가 판정한 사망·암살 횟수를 그대로 표시한다 (S-601). 지금 시도의 기록이 아니면 버리고 false를 반환한다.
+    /// 게스트: 호스트가 판정한 사망·암살 횟수를 그대로 표시한다 (S-601). 지금 시도의 기록인지는 InGameNetwork가 확인한다.
+    /// 게스트가 아니거나 연결이 끊긴 뒤면 버리고 false를 반환한다.
     /// </summary>
-    public bool ApplyHostRecord(int attempt, KillDeathSnapshot snapshot)
+    public bool ApplyHostRecord(KillDeathSnapshot snapshot)
     {
-        if (!enabled || connectionLost || role != OnlineRole.Guest || attempt != onlineAttemptCount) return false;
+        if (!enabled || connectionLost || role != OnlineRole.Guest) return false;
 
         record.Apply(snapshot);
         RefreshHud();
@@ -344,7 +350,7 @@ public class StageController : MonoBehaviour
 
         Debug.Log(connectionLost ? "스테이지 클리어를 확정했습니다 (연결이 끊긴 뒤 확정)." : "스테이지 클리어를 확정했습니다.");
         EndRun(stopTime);
-        if (role == OnlineRole.Host && !connectionLost) StageJudged?.Invoke(StageSyncKind.Cleared, coopController.PositionTime);
+        StageJudged?.Invoke(StageSyncKind.Cleared, coopController.PositionTime);
         return true;
     }
 
@@ -368,13 +374,13 @@ public class StageController : MonoBehaviour
         if (player >= 0 && player < KillDeathRecord.PLAYER_COUNT && record.RecordDeath(time, player))
         {
             RefreshHud();
-            if (role == OnlineRole.Host) RecordJudged?.Invoke(record.Snapshot());
+            RecordJudged?.Invoke(record.Snapshot());
         }
 
         if (!run.ReportCollision(time)) return;
 
         EndRun(null);
-        if (role == OnlineRole.Host) StageJudged?.Invoke(StageSyncKind.GameOver, coopController.PositionTime);
+        StageJudged?.Invoke(StageSyncKind.GameOver, coopController.PositionTime);
     }
 
     /// <summary>진행을 멈추고 이동·분리 입력을 받지 않는다. stopTime을 주면(게스트) 그 시각의 위치로 맞춘다.</summary>

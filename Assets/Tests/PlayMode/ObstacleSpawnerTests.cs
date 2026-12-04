@@ -122,7 +122,7 @@ public class ObstacleSpawnerTests
         for (int attempt = 0; attempt < 20; attempt++)
         {
             LogAssert.Expect(LogType.Error, new Regex(@"1번째 패턴\(빈 참조\)"));
-            spawner.Restart();
+            spawner.Restart(ObstacleSpawner.NewRandomSeed(), null);
             yield return null;
             firstLaneX.Add(SpawnedPositions().Single().x);
         }
@@ -205,7 +205,7 @@ public class ObstacleSpawnerTests
         yield return new WaitForSeconds(0.15f);
 
         // 재시도해도 예외 없이 장애물 없이 진행한다.
-        spawner.Restart();
+        spawner.Restart(ObstacleSpawner.NewRandomSeed(), null);
         yield return null;
         Assert.AreEqual(0, SpawnedPositions().Count);
     }
@@ -219,7 +219,7 @@ public class ObstacleSpawnerTests
         Assert.Greater(SpawnedPositions().Count, 1);
 
         spawner.StopSpawning();
-        spawner.Restart();
+        spawner.Restart(ObstacleSpawner.NewRandomSeed(), null);
         yield return null;
 
         // 이전 장애물은 지워지고 첫 사이클(1번 레일)만 다시 생성된다.
@@ -252,7 +252,7 @@ public class ObstacleSpawnerTests
 
         // 재시도: 기준을 시작 위치로 되돌린 뒤 남은 장애물을 지우고 첫 사이클부터 다시 생성한다.
         ForwardReference(spawner).position = Vector3.zero;
-        spawner.Restart();
+        spawner.Restart(ObstacleSpawner.NewRandomSeed(), null);
         yield return null;
 
         List<Vector3> positions = SpawnedPositions();
@@ -344,7 +344,7 @@ public class ObstacleSpawnerTests
 
         for (int attempt = 0; attempt < 20; attempt++)
         {
-            spawner.Restart();
+            spawner.Restart(ObstacleSpawner.NewRandomSeed(), null);
             yield return null;
             firstLaneX.Add(SpawnedPositions().Single().x);
         }

@@ -14,11 +14,13 @@ public class ObstacleSpawner : MonoBehaviour
 {
     public enum PatternOrder
     {
+        // 값은 온라인 출발 메시지의 와이어 값이자 씬에 저장된 값이다. 바꾸지 않는다.
+
         /// <summary>패턴 목록을 적힌 순서대로 생성한다 (D-008 테스트 스테이지).</summary>
-        Fixed,
+        Fixed = 0,
 
         /// <summary>후보 목록에서 난이도 비율대로 무작위로 골라 생성한다 (D-012).</summary>
-        Random
+        Random = 1
     }
 
     [Serializable]
@@ -93,7 +95,7 @@ public class ObstacleSpawner : MonoBehaviour
 
         // 로컬에서 스테이지 시계가 설정 오류로 시작하지 못했으면 시계 없이 프레임 시각으로 생성한다.
         // 온라인은 출발 시각을 받아야 생성하므로 시계가 실패하면 생성하지 않는다.
-        if (stageClock != null && stageClock.Role == OnlineRole.Local && !stageClock.IsReady)
+        if (stageClock != null && stageClock.HasLocalStartFailed)
         {
             Debug.LogError("스테이지 시계(CoopController)가 시작하지 못해 프레임 시각으로 장애물을 생성합니다.", this);
             stageClock = null;
@@ -133,15 +135,7 @@ public class ObstacleSpawner : MonoBehaviour
     }
 
     /// <summary>
-    /// 생성한 장애물을 모두 지우고 새로 고른 패턴으로 첫 사이클부터 다시 생성한다 (로컬 재시도).
-    /// </summary>
-    public void Restart()
-    {
-        Restart(NewRandomSeed(), null);
-    }
-
-    /// <summary>
-    /// 생성한 장애물을 모두 지우고 seed로 패턴을 골라 첫 사이클부터 다시 생성한다 (온라인 시도, S-402).
+    /// 생성한 장애물을 모두 지우고 seed로 패턴을 골라 첫 사이클부터 다시 생성한다 (로컬 재시도는 <see cref="NewRandomSeed"/>, 온라인 시도는 호스트가 정한 시드, S-402).
     /// order를 주면 이번 시도부터 그 패턴 순서를 쓴다(자동 테스트 지정). 스테이지 시계를 연결했으면 시계의 출발 시각부터 생성한다.
     /// </summary>
     public void Restart(int seed, PatternOrder? order)
@@ -223,7 +217,8 @@ public class ObstacleSpawner : MonoBehaviour
         return StageTiming.CycleSpawnZ(referenceStartZ, cycleIndex, cycleIntervalSeconds, stageClock.ForwardSpeed, spawnDistance);
     }
 
-    private static int NewRandomSeed()
+    /// <summary>시도마다 새로 고르는 무작위 시드 (로컬 플레이·씬 시작).</summary>
+    public static int NewRandomSeed()
     {
         return Random.Range(int.MinValue, int.MaxValue);
     }

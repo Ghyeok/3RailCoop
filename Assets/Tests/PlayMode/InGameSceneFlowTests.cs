@@ -49,6 +49,9 @@ public class InGameSceneFlowTests
     {
         Assert.IsTrue(flow.IsInGame);
         Assert.IsFalse(lobbyView.activeSelf, "인게임 동안 LobbyScene 화면을 끈다");
+        InGameNetwork network = FindInGame<InGameNetwork>();
+        Assert.AreEqual(OnlineRole.Local, network.Role, "NGO 없이 불렀으므로 로컬 플레이");
+        Assert.IsFalse(network.enabled, "로컬 플레이는 판정 결과를 보내지 않는다");
         Assert.AreEqual(InGameSceneFlow.IN_GAME_SCENE, SceneManager.GetActiveScene().name, "새 오브젝트와 조명이 인게임 씬을 따른다");
     }
 
@@ -59,8 +62,8 @@ public class InGameSceneFlowTests
         CoopController coop = FindInGame<CoopController>();
         Assert.IsFalse(stage.RequestReturnToRoom(), "로컬 플레이는 대기방 복귀가 없다");
 
-        coop.AttachNetwork(null, OnlineRole.Host);
-        stage.AttachNetwork(null, OnlineRole.Host);
+        coop.AttachNetwork(OnlineRole.Host);
+        stage.AttachNetwork(OnlineRole.Host);
         Assert.IsFalse(stage.RequestReturnToRoom(), "진행 중에는 돌아가지 않는다");
 
         MakeHostGameOver(stage);
@@ -101,25 +104,25 @@ public class InGameSceneFlowTests
         InGameNetwork network = FindInGame<InGameNetwork>();
         StageController stage = FindInGame<StageController>();
 
-        // 네트워크 없이 불렀으므로 역할만 호스트로 바꾸고 연결 끊김을 알린다.
-        typeof(InGameNetwork).GetField("role", MEMBER_FLAGS).SetValue(network, OnlineRole.Host);
+        // 네트워크 없이 불렀으므로 로드 중 끊김 알림으로 연결 끊김을 낸다. 흐름은 InGameNetwork의 끊김 이벤트로 기록한다.
         double disconnectedAt = Time.realtimeSinceStartupAsDouble;
-        typeof(InGameNetwork).GetMethod("HandleDisconnect", MEMBER_FLAGS).Invoke(network, null);
+        network.ReportPeerGoneOnLoad();
+        Assert.IsTrue(network.IsDisconnected);
         Assert.IsTrue(stage.IsConnectionLost, "그 자리에서 멈추고 Connection lost를 띄운다");
 
         yield return WaitUntilUnloaded();
         double elapsed = Time.realtimeSinceStartupAsDouble - disconnectedAt;
 
-        Assert.GreaterOrEqual(elapsed, LobbyReturnRules.DISCONNECT_RETURN_DELAY_SECONDS, "멈춘 화면을 3초 보여 준다");
-        Assert.Less(elapsed, LobbyReturnRules.DISCONNECT_RETURN_DELAY_SECONDS + 1.0);
+        Assert.GreaterOrEqual(elapsed, LobbyReturnState.DISCONNECT_RETURN_DELAY_SECONDS, "멈춘 화면을 3초 보여 준다");
+        Assert.Less(elapsed, LobbyReturnState.DISCONNECT_RETURN_DELAY_SECONDS + 1.0);
         Assert.IsTrue(lobbyView.activeSelf);
     }
 
     /// <summary>호스트 게임 오버 화면을 만든다.</summary>
     private static void MakeHostGameOver(StageController stage)
     {
-        FindInGame<CoopController>().AttachNetwork(null, OnlineRole.Host);
-        stage.AttachNetwork(null, OnlineRole.Host);
+        FindInGame<CoopController>().AttachNetwork(OnlineRole.Host);
+        stage.AttachNetwork(OnlineRole.Host);
         var hitboxes = (PlayerHitbox[])typeof(StageController).GetField("playerHitboxes", MEMBER_FLAGS).GetValue(stage);
         typeof(StageController).GetMethod("OnHitObstacle", MEMBER_FLAGS).Invoke(stage, new object[] { hitboxes[0] });
         Assert.AreEqual(StageState.GameOver, stage.State);

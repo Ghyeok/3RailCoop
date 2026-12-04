@@ -100,8 +100,11 @@ public class AutoTestRunner : MonoBehaviour
         }
 
         inGameNetwork = FindFirstObjectByType<InGameNetwork>();
-        if (inGameNetwork != null)
-            SubscribeInGame();
+        if (inGameNetwork == null) return;
+
+        SubscribeInGame();
+        // 첫 시도는 게스트의 준비 알림을 받아야 시작하므로 여기서 패턴 순서·시드를 정해도 늦지 않는다 (S-402).
+        if (args.Role == AutoTestRole.Host) inGameNetwork.OverridePatterns(scenario.PatternOrder, scenario.Seed);
     }
 
     private IEnumerator Start()
@@ -165,9 +168,6 @@ public class AutoTestRunner : MonoBehaviour
 
             yield return Ready();
             if (finished) yield break;
-
-            // 첫 시도는 게스트 준비 직후에 시작될 수 있으므로 인게임 씬을 불러오기 전에 패턴 순서·시드를 정해 둔다 (S-402).
-            InGameNetwork.SetPatternOverrideForNextInGame(scenario.PatternOrder, scenario.Seed);
 
             sceneLoadCompleted = false;
             sceneLoadTimedOutClients = false;
@@ -404,10 +404,7 @@ public class AutoTestRunner : MonoBehaviour
 
     private void SubscribeInGame()
     {
-        inGameNetwork.AttemptStarted += OnAttemptStarted;
-        inGameNetwork.LanesSynced += OnLanesSynced;
-        inGameNetwork.StageSynced += OnStageSynced;
-        inGameNetwork.RecordSynced += OnRecordSynced;
+        inGameNetwork.Synced += OnSynced;
         inGameNetwork.Disconnected += OnInGameDisconnected;
     }
 
@@ -415,33 +412,30 @@ public class AutoTestRunner : MonoBehaviour
     {
         if (inGameNetwork == null) return;
 
-        inGameNetwork.AttemptStarted -= OnAttemptStarted;
-        inGameNetwork.LanesSynced -= OnLanesSynced;
-        inGameNetwork.StageSynced -= OnStageSynced;
-        inGameNetwork.RecordSynced -= OnRecordSynced;
+        inGameNetwork.Synced -= OnSynced;
         inGameNetwork.Disconnected -= OnInGameDisconnected;
     }
 
     // 아래 STATE 줄의 값은 모두 호스트가 정해 보낸 값이라 두 PC에서 같아야 한다. 시각은 시도 출발 시각부터 초 단위다.
-    private void OnAttemptStarted(int attempt, double startTime, int seed, ObstacleSpawner.PatternOrder patternOrder)
+    private void OnSynced(InGameMessage message)
     {
-        attemptStartTimes[attempt] = startTime;
-        Log(AutoTestLog.STATE, AutoTestStateLine.Attempt(attempt, seed, patternOrder));
-    }
-
-    private void OnLanesSynced(int attempt, double time, LaneSnapshot lanes)
-    {
-        Log(AutoTestLog.STATE, AutoTestStateLine.Lanes(attempt, RelativeTime(attempt, time), lanes));
-    }
-
-    private void OnStageSynced(int attempt, StageSyncKind kind, double time)
-    {
-        Log(AutoTestLog.STATE, AutoTestStateLine.Stage(attempt, kind, RelativeTime(attempt, time)));
-    }
-
-    private void OnRecordSynced(int attempt, KillDeathSnapshot record)
-    {
-        Log(AutoTestLog.STATE, AutoTestStateLine.Record(attempt, record));
+        int attempt = message.Attempt;
+        switch (message.Type)
+        {
+            case InGameMessageType.StartAttempt:
+                attemptStartTimes[attempt] = message.Time;
+                Log(AutoTestLog.STATE, AutoTestStateLine.Attempt(attempt, message.Seed, message.PatternOrder));
+                break;
+            case InGameMessageType.Lanes:
+                Log(AutoTestLog.STATE, AutoTestStateLine.Lanes(attempt, RelativeTime(attempt, message.Time), message.Lanes));
+                break;
+            case InGameMessageType.Stage:
+                Log(AutoTestLog.STATE, AutoTestStateLine.Stage(attempt, message.Stage, RelativeTime(attempt, message.Time)));
+                break;
+            case InGameMessageType.Record:
+                Log(AutoTestLog.STATE, AutoTestStateLine.Record(attempt, message.Record));
+                break;
+        }
     }
 
     private void OnInGameDisconnected()

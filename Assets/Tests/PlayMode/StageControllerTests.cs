@@ -301,8 +301,8 @@ public class StageControllerTests
         // S-402: 게스트는 충돌·클리어를 판정하지 않고 호스트가 정한 상태를 따른다. 게임 오버 때 호스트가 멈춘 시각의 위치로 맞춘다.
         StageController stage = CreateStage(1000f);
         TMP_Text message = CreateMessageText(stage);
-        coop.AttachNetwork(null, OnlineRole.Guest);
-        stage.AttachNetwork(null, OnlineRole.Guest);
+        coop.AttachNetwork(OnlineRole.Guest);
+        stage.AttachNetwork(OnlineRole.Guest);
 
         double start = Time.time + 0.1;
         stage.BeginOnlineAttempt(start, 1, ObstacleSpawner.PatternOrder.Fixed);
@@ -342,8 +342,8 @@ public class StageControllerTests
     public IEnumerator Host_ReportsGameOverWithPositionTime_AndWaitsForNetworkToRetry()
     {
         StageController stage = CreateStage(1000f);
-        coop.AttachNetwork(null, OnlineRole.Host);
-        stage.AttachNetwork(null, OnlineRole.Host);
+        coop.AttachNetwork(OnlineRole.Host);
+        stage.AttachNetwork(OnlineRole.Host);
         var judged = new List<(StageSyncKind Kind, double Time)>();
         stage.StageJudged += (kind, time) => judged.Add((kind, time));
 
@@ -367,24 +367,18 @@ public class StageControllerTests
     }
 
     [UnityTest]
-    public IEnumerator Guest_ShowsHostRecord_IgnoresOtherAttemptAndOwnCollision()
+    public IEnumerator Guest_ShowsHostRecord_IgnoresOwnCollisionAndRecordAfterDisconnect()
     {
-        // S-601: 게스트는 호스트가 보낸 사망·암살 횟수를 그대로 표시하고, 지금 시도의 기록이 아니면 버린다.
+        // S-601: 게스트는 호스트가 보낸 사망·암살 횟수를 그대로 표시한다. 지난 시도의 기록을 버리는 규칙은 InGameSessionTests가 확인한다.
         StageController stage = CreateStage(1000f);
         (TMP_Text p1Text, TMP_Text p2Text) = CreateRecordTexts(stage);
-        coop.AttachNetwork(null, OnlineRole.Guest);
-        stage.AttachNetwork(null, OnlineRole.Guest);
+        coop.AttachNetwork(OnlineRole.Guest);
+        stage.AttachNetwork(OnlineRole.Guest);
         yield return null;
 
-        Assert.IsFalse(stage.ApplyHostRecord(1, new KillDeathSnapshot(1, 1, 1, 1)), "첫 시도를 시작하기 전");
         stage.BeginOnlineAttempt(Time.time + 0.1, 1, ObstacleSpawner.PatternOrder.Fixed);
 
-        Assert.IsTrue(stage.ApplyHostRecord(1, new KillDeathSnapshot(2, 1, 3, 4)));
-        Assert.AreEqual("P1 Deaths 2 / Kills 1", p1Text.text);
-        Assert.AreEqual("P2 Deaths 3 / Kills 4", p2Text.text);
-
-        Assert.IsFalse(stage.ApplyHostRecord(2, new KillDeathSnapshot(9, 9, 9, 9)), "다음 시도의 기록");
-        Assert.IsFalse(stage.ApplyHostRecord(0, new KillDeathSnapshot(9, 9, 9, 9)), "이전 시도의 기록");
+        Assert.IsTrue(stage.ApplyHostRecord(new KillDeathSnapshot(2, 1, 3, 4)));
         Assert.AreEqual("P1 Deaths 2 / Kills 1", p1Text.text);
         Assert.AreEqual("P2 Deaths 3 / Kills 4", p2Text.text);
 
@@ -394,7 +388,11 @@ public class StageControllerTests
         // 호스트의 재시도: 두 번째 시도의 기록을 받는다.
         stage.ApplyHostStage(StageSyncKind.GameOver, Time.time);
         stage.BeginOnlineAttempt(Time.time + 0.1, 2, ObstacleSpawner.PatternOrder.Fixed);
-        Assert.IsTrue(stage.ApplyHostRecord(2, new KillDeathSnapshot(3, 1, 3, 4)));
+        Assert.IsTrue(stage.ApplyHostRecord(new KillDeathSnapshot(3, 1, 3, 4)));
+        Assert.AreEqual("P1 Deaths 3 / Kills 1", p1Text.text);
+
+        stage.OnPeerDisconnected();
+        Assert.IsFalse(stage.ApplyHostRecord(new KillDeathSnapshot(9, 9, 9, 9)), "연결이 끊긴 뒤에는 받지 않는다");
         Assert.AreEqual("P1 Deaths 3 / Kills 1", p1Text.text);
     }
 
@@ -403,8 +401,8 @@ public class StageControllerTests
     {
         // S-601: 호스트는 사망을 기록할 때마다 횟수를 알린다. 같은 충돌의 두 번째 사망은 게임 오버를 알린 뒤에 온다.
         StageController stage = CreateStage(1000f);
-        coop.AttachNetwork(null, OnlineRole.Host);
-        stage.AttachNetwork(null, OnlineRole.Host);
+        coop.AttachNetwork(OnlineRole.Host);
+        stage.AttachNetwork(OnlineRole.Host);
         var events = new List<string>();
         var records = new List<KillDeathSnapshot>();
         stage.StageJudged += (kind, time) => events.Add(kind.ToString());
@@ -418,7 +416,7 @@ public class StageControllerTests
         stage.BeginOnlineAttempt(start, 1, ObstacleSpawner.PatternOrder.Fixed);
         yield return new WaitUntil(() => Time.time > start + 0.05);
 
-        Assert.IsFalse(stage.ApplyHostRecord(1, new KillDeathSnapshot(5, 5, 5, 5)), "호스트는 받은 기록을 쓰지 않는다");
+        Assert.IsFalse(stage.ApplyHostRecord(new KillDeathSnapshot(5, 5, 5, 5)), "호스트는 받은 기록을 쓰지 않는다");
 
         MethodInfo hit = typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS);
         hit.Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
@@ -429,8 +427,9 @@ public class StageControllerTests
     }
 
     [UnityTest]
-    public IEnumerator Local_DoesNotReportRecord_IgnoresHostRecord()
+    public IEnumerator Local_JudgesRecord_IgnoresHostRecord()
     {
+        // 판정 결과는 역할과 상관없이 알린다. 로컬은 InGameNetwork가 꺼져 있어 보내지 않는다(InGameSceneFlowTests).
         StageController stage = CreateStage(1000f);
         (TMP_Text p1Text, _) = CreateRecordTexts(stage);
         var records = new List<KillDeathSnapshot>();
@@ -440,8 +439,8 @@ public class StageControllerTests
         typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
 
         Assert.AreEqual(1, stage.Record.GetDeaths(0));
-        CollectionAssert.IsEmpty(records, "로컬은 기록을 보내지 않는다");
-        Assert.IsFalse(stage.ApplyHostRecord(0, new KillDeathSnapshot(5, 5, 5, 5)));
+        CollectionAssert.AreEqual(new[] { new KillDeathSnapshot(1, 0, 0, 0) }, records);
+        Assert.IsFalse(stage.ApplyHostRecord(new KillDeathSnapshot(5, 5, 5, 5)));
         Assert.AreEqual("P1 Deaths 1 / Kills 0", p1Text.text);
     }
 
@@ -450,8 +449,8 @@ public class StageControllerTests
     {
         // 출발 전에 상태가 바뀌었어도 첫 시도는 처음 상태에서 시작한다 (S-402 리뷰).
         StageController stage = CreateStage(1000f);
-        coop.AttachNetwork(null, OnlineRole.Host);
-        stage.AttachNetwork(null, OnlineRole.Host);
+        coop.AttachNetwork(OnlineRole.Host);
+        stage.AttachNetwork(OnlineRole.Host);
         yield return null;
         typeof(StageController).GetMethod("OnHitObstacle", FIELD_FLAGS).Invoke(stage, new object[] { player1.GetComponent<PlayerHitbox>() });
         Assert.AreEqual(StageState.GameOver, stage.State);

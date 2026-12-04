@@ -34,7 +34,7 @@ public class AutoTestStateLineTests
     public void Lanes()
     {
         Assert.AreEqual("lanes n=1 t=1.060 p1=2 p2=3 merged=false split=-",
-            AutoTestStateLine.Lanes(1, "1.060", LaneSnapshot.AtStart(2, 3)));
+            AutoTestStateLine.Lanes(1, "1.060", new LaneSnapshot(2, 3, false, false, 0, 0)));
         Assert.AreEqual("lanes n=1 t=2.000 p1=2 p2=2 merged=true split=1,3",
             AutoTestStateLine.Lanes(1, "2.000", new LaneSnapshot(2, 2, true, true, 1, 3)));
     }
