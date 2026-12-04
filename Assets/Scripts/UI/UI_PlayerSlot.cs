@@ -12,12 +12,14 @@ public class UI_PlayerSlot : MonoBehaviour
     [SerializeField] private TextMeshProUGUI readyStateText;
 
     private LobbyPlayer boundPlayer;
-    private Texture2D loadedAvatar;
+    private SteamAvatarImage avatarImage;
     private Callback<AvatarImageLoaded_t> avatarLoaded;
     private Callback<PersonaStateChange_t> personaChanged;
 
     private void Awake()
     {
+        avatarImage = new SteamAvatarImage(avatar);
+
         // 처음 켜질 때 프리팹의 기본 글자(Name·Host·Ready!)가 빈 슬롯에 보이지 않게 비운다 (S-701).
         UnBind();
     }
@@ -72,9 +74,7 @@ public class UI_PlayerSlot : MonoBehaviour
             boundPlayer = null;
         }
 
-        if(loadedAvatar != null) Destroy(loadedAvatar);
-        loadedAvatar = null;
-        avatar.texture = null;
+        avatarImage.Clear();
         nameText.text = string.Empty;
         readyStateText.text = string.Empty;
         hostBadgeText.gameObject.SetActive(false);
@@ -107,9 +107,7 @@ public class UI_PlayerSlot : MonoBehaviour
     private void UpdateReady(bool ready) => readyStateText.text = ready? "Ready" : string.Empty;
     private void UpdateProfile(ulong id)
     {
-        if(loadedAvatar != null) Destroy(loadedAvatar);
-        loadedAvatar = null;
-        avatar.texture = null;
+        avatarImage.Clear();
 
         if (id == 0)
         {
@@ -127,8 +125,7 @@ public class UI_PlayerSlot : MonoBehaviour
             ? SteamFriends.GetPersonaName() 
             : SteamFriends.GetFriendPersonaName(steamId);
 
-        loadedAvatar = SteamAvatarUtility.GetSteamAvatar(steamId);
-        avatar.texture = loadedAvatar;
+        avatarImage.Show(steamId, keepWhenMissing: false);
 
     }
 

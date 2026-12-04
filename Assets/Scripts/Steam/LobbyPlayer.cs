@@ -1,5 +1,6 @@
 ﻿using Steamworks;
 using System;
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -7,6 +8,31 @@ public class LobbyPlayer : NetworkBehaviour
 {
     public static event Action<LobbyPlayer> OnLobbyPlayerSpawned;
     public static event Action<LobbyPlayer> OnLobbyPlayerDespawned;
+
+    private static readonly List<LobbyPlayer> spawned = new List<LobbyPlayer>();
+
+    /// <summary>지금 스폰된 LobbyPlayer들. 스폰될 때 더하고 디스폰될 때 뺀다.</summary>
+    public static IReadOnlyList<LobbyPlayer> Spawned => spawned;
+
+    /// <summary>도메인을 다시 불러오지 않는 Play 모드 설정에서도 지난 실행의 항목이 남지 않게 실행마다 비운다.</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetSpawned()
+    {
+        spawned.Clear();
+    }
+
+    /// <summary>이 PC의 LobbyPlayer. 아직 스폰되지 않았으면 null이다.</summary>
+    public static LobbyPlayer Local
+    {
+        get
+        {
+            foreach (LobbyPlayer player in spawned)
+            {
+                if (player.IsLocalPlayer) return player;
+            }
+            return null;
+        }
+    }
 
     /// <summary>
     /// 준비 상태를 모든 플레이어에게 실시간으로 동기화하는 변수
@@ -30,6 +56,7 @@ public class LobbyPlayer : NetworkBehaviour
     {
         isReady.OnValueChanged -= OnReadyChanged;
         isReady.OnValueChanged += OnReadyChanged;
+        spawned.Add(this);
         OnLobbyPlayerSpawned?.Invoke(this);
 
         if (IsOwner)
@@ -77,6 +104,7 @@ public class LobbyPlayer : NetworkBehaviour
 
     public override void OnNetworkDespawn()
     {
+        spawned.Remove(this);
         OnLobbyPlayerDespawned?.Invoke(this);
         isReady.OnValueChanged -= OnReadyChanged;
     }

@@ -154,7 +154,7 @@ public class AutoTestRunner : MonoBehaviour
         if (finished) yield break;
 
         steamLobby.SendInvite(peer);
-        yield return Wait("guest", PEER_WAIT_TIMEOUT_SECONDS, () => LobbyPlayers().Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT);
+        yield return Wait("guest", PEER_WAIT_TIMEOUT_SECONDS, () => LobbyPlayer.Spawned.Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT);
         if (finished) yield break;
 
         LogLobbyState();
@@ -222,7 +222,7 @@ public class AutoTestRunner : MonoBehaviour
         steamLobby.JoinLobby(peerLobby);
         yield return Wait("join", JOIN_TIMEOUT_SECONDS, () =>
             steamLobby.IsInLobby && NetworkManager.Singleton.IsConnectedClient &&
-            LocalLobbyPlayer() != null && LobbyPlayers().Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT);
+            LobbyPlayer.Local != null && LobbyPlayer.Spawned.Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT);
         if (finished) yield break;
 
         LogLobbyState();
@@ -257,12 +257,12 @@ public class AutoTestRunner : MonoBehaviour
         bool ownReadyCleared = false;
         yield return Wait("room", ROOM_TIMEOUT_SECONDS, () =>
         {
-            LobbyPlayer local = LocalLobbyPlayer();
+            LobbyPlayer local = LobbyPlayer.Local;
             if (local != null && !local.isReady.Value)
                 ownReadyCleared = true;
 
             return ownReadyCleared && !SceneManager.GetSceneByName(IN_GAME_SCENE).isLoaded && IsWaitingRoomOpen() &&
-                LobbyPlayers().Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT;
+                LobbyPlayer.Spawned.Count >= PLAYER_COUNT && LobbyMemberCount() >= PLAYER_COUNT;
         });
         if (finished) yield break;
 
@@ -298,7 +298,7 @@ public class AutoTestRunner : MonoBehaviour
         }
 
         string screen = canvas == null ? "timeout" : canvas.IsWaitingRoomOpen ? "room" : "menu";
-        Log(AutoTestLog.STEP, $"returned screen={screen} inLobby={steamLobby.IsInLobby.ToString().ToLowerInvariant()} players={LobbyPlayers().Count}");
+        Log(AutoTestLog.STEP, $"returned screen={screen} inLobby={steamLobby.IsInLobby.ToString().ToLowerInvariant()} players={LobbyPlayer.Spawned.Count}");
     }
 
     private IEnumerator PrepareSteamAndPeer()
@@ -332,18 +332,18 @@ public class AutoTestRunner : MonoBehaviour
 
     private IEnumerator Ready()
     {
-        LobbyPlayer local = LocalLobbyPlayer();
+        LobbyPlayer local = LobbyPlayer.Local;
         if (local != null && !local.isReady.Value)
             local.ToggleReady();
 
         yield return Wait("ready", READY_TIMEOUT_SECONDS, () =>
         {
-            List<LobbyPlayer> players = LobbyPlayers();
+            IReadOnlyList<LobbyPlayer> players = LobbyPlayer.Spawned;
             return players.Count >= PLAYER_COUNT && players.All(player => player.isReady.Value);
         });
         if (finished) yield break;
 
-        Log(AutoTestLog.STATE, AutoTestStateLine.Ready(LobbyPlayers().Count));
+        Log(AutoTestLog.STATE, AutoTestStateLine.Ready(LobbyPlayer.Spawned.Count));
     }
 
     /// <summary>
@@ -536,25 +536,6 @@ public class AutoTestRunner : MonoBehaviour
         }
 
         return false;
-    }
-
-    private static List<LobbyPlayer> LobbyPlayers()
-    {
-        var manager = NetworkManager.Singleton;
-        if (manager == null || manager.SpawnManager == null)
-            return new List<LobbyPlayer>();
-
-        return manager.SpawnManager.SpawnedObjectsList
-            .Select(networkObject => networkObject.GetComponent<LobbyPlayer>())
-            .Where(player => player != null)
-            .ToList();
-    }
-
-    private static LobbyPlayer LocalLobbyPlayer()
-    {
-        var manager = NetworkManager.Singleton;
-        NetworkObject local = manager != null && manager.SpawnManager != null ? manager.SpawnManager.GetLocalPlayerObject() : null;
-        return local != null ? local.GetComponent<LobbyPlayer>() : null;
     }
 
     /// <summary>Steam 로비 멤버 수. NGO 접속과 Steam 멤버 갱신은 순서가 정해져 있지 않아 둘 다 기다린다.</summary>

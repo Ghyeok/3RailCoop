@@ -186,7 +186,7 @@ public class InGameSceneFlow : MonoBehaviour
         var manager = NetworkManager.Singleton;
         if (IsHostRunning(manager))
         {
-            ClearReady(manager);
+            ClearReady();
             SceneEventProgressStatus status = manager.SceneManager.UnloadScene(inGameScene);
             if (status != SceneEventProgressStatus.Started)
             {
@@ -212,12 +212,9 @@ public class InGameSceneFlow : MonoBehaviour
     }
 
     /// <summary>대기방으로 돌아가면 두 플레이어 모두 다시 준비해야 시작할 수 있다 (D-027).</summary>
-    private static void ClearReady(NetworkManager manager)
+    private static void ClearReady()
     {
-        foreach (NetworkObject networkObject in manager.SpawnManager.SpawnedObjectsList)
-        {
-            if (networkObject.TryGetComponent(out LobbyPlayer player)) player.ClearReadyOnServer();
-        }
+        foreach (LobbyPlayer player in LobbyPlayer.Spawned) player.ClearReadyOnServer();
     }
 
     private void SetLobbyView(bool visible)

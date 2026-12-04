@@ -10,9 +10,14 @@ public class UI_SteamFriendSlot : MonoBehaviour
     [SerializeField] TextMeshProUGUI friendText;
     [SerializeField] Button inviteButton;
 
-    private Texture2D loadedAvatar;
+    private SteamAvatarImage avatarImage;
     private CSteamID friendId;
     private Callback<AvatarImageLoaded_t> avatarImageLoaded;
+
+    private void Awake()
+    {
+        avatarImage = new SteamAvatarImage(friendAvatar);
+    }
 
     private void Start()
     {
@@ -29,8 +34,7 @@ public class UI_SteamFriendSlot : MonoBehaviour
         this.friendId = friendId;
 
         friendText.text = SteamFriends.GetFriendPersonaName(friendId);
-        loadedAvatar = SteamAvatarUtility.GetSteamAvatar(friendId);
-        friendAvatar.texture = loadedAvatar;
+        avatarImage.Show(friendId, keepWhenMissing: false);
 
         inviteButton.onClick.AddListener(() => onInvite?.Invoke(friendId));
     }
@@ -39,12 +43,8 @@ public class UI_SteamFriendSlot : MonoBehaviour
     {
         if (callback.m_steamID != friendId) return;
 
-        Texture2D texture = SteamAvatarUtility.GetSteamAvatar(friendId);
-        if (texture == null) return;
-
-        if (loadedAvatar != null) Destroy(loadedAvatar);
-        loadedAvatar = texture;
-        friendAvatar.texture = loadedAvatar;
+        // 다시 받은 아바타가 아직 없으면 지금 그림을 둔다.
+        avatarImage.Show(friendId, keepWhenMissing: true);
     }
 
     private void OnDestroy()
@@ -52,6 +52,6 @@ public class UI_SteamFriendSlot : MonoBehaviour
         avatarImageLoaded?.Dispose();
 
         // 아바타 텍스처는 이 슬롯이 만든 것이라 팝업을 닫을 때 함께 지운다. LobbyScene은 내려가지 않아 자동으로 정리되지 않는다.
-        if (loadedAvatar != null) Destroy(loadedAvatar);
+        avatarImage.Clear();
     }
 }
