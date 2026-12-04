@@ -55,14 +55,6 @@ public class UIManager : MonoBehaviour
         }
     }
 
-    public void CloseAllPopups()
-    {
-        while(popupStack.Count > 0)
-        {
-            ClosePopup(popupStack.Peek());
-        }
-    }
-
     private void OnDestroy()
     {
         if (Instance == this)

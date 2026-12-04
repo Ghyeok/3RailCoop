@@ -3,7 +3,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.Serialization;
 
-public class UI_LobbyCanvas : UIBase
+public class UI_LobbyCanvas : MonoBehaviour
 {
     [SerializeField] private SteamLobby steamLobby;
 

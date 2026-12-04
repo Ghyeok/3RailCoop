@@ -1363,7 +1363,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: ThreeRailCoop::StageController
   coopController: {fileID: 1228076709}
   obstacleSpawner: {fileID: 658095496}
-  cameraController: {fileID: 636933865}
   playerHitboxes:
   - {fileID: 1355571992}
   - {fileID: 1038025131}
