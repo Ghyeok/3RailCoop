@@ -363,7 +363,7 @@ F1~F3을 차례로 하면 코어는 자연스럽게 다음 모양에 가까워�
 
 - 호스트 전용 이벤트 가드(`StageController` 145·358·392·398행, `CoopController` 309행)는 `InGameNetwork`가 호스트일 때만 구독하므로(InGameNetwork.cs:131-136) 구독 조건과 중복입니다. 하지만 `Local_DoesNotReportRecord_IgnoresHostRecord` 테스트가 '로컬은 이벤트를 내지 않는다'를 계약으로 고정하고 있고, 온라인 리뷰어 영역이라 올리지 않았습니다.
 - `connectionLost`·`returnToRoomRequested` 가드 체인(120, 162, 181-182, 196, 227, 256, 278, 381행)은 세션 단계 enum으로 모을 수 있지만, 온라인(D-024·D-027) 흐름이라 온라인 리뷰어에게 넘깁니다. 참고로 164행 `Decide`에 넘기는 `connectionLost`는 120행 조기 반환 때문에 늘 거짓이지만, `RequestReturnToRoom`(182)에서는 의미가 있어 중복은 아닙니다.
-- `ObstacleSpawner.PatternOrder`·`DifficultyShare`가 MonoBehaviour 안에 중첩됐는데, `PatternOrder`는 네트워크 메시지·자동 테스트 파서가 씁니다. 최상위 enum으로 빼도 직렬화(정수 저장)는 안전하지만 온라인 코덱을 건드려 이득 대비 비용이 낮습니다.
+- `ObstacleSpawner.PatternOrder`·`DifficultyShare`가 MonoBehaviour 안에 중첩됐는데, `PatternOrder`는 네트워크 메시지·자동 테스트 파서가 씁니다. 최상위 enum으로 빼도 직렬화(정수 저장)는 안전하지만 온라인 코덱을 건드려 비용 대비 이득이 낮습니다.
 - 플레이어 번호 표현이 섞여 있습니다(`CoopInput.Player`·`KillDeathRecord`·`Array.IndexOf(playerHitboxes)`의 0/1, `CoopLanes`·`CoopStepResult`·`LaneSnapshot`·`KillDeathSnapshot`의 이름 붙은 필드, `CoopController.PLAYER1/PLAYER2` 상수). 2인 고정이라 타입을 세워도 이득이 작습니다.
 - `KillDeathRecord.AssassinationWindowSeconds`를 생성자로 받고도 사망마다 다시 넣습니다(StageController.cs:388). Inspector 실시간 조정용이고 주석으로 의도가 적혀 있어 사소합니다.
 - `StageController.Awake`의 `run`·`record` 생성이 `coopController` null 검사보다 앞서고 `UpdateMessage`가 `run == null`을 검사하는 것은, `AttachNetwork`가 Awake 전에 불릴 수 있다는 의도된 설계의 결과입니다(F5의 RenderHud로 가면 자연히 정리됩니다).
