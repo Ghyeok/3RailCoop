@@ -70,24 +70,17 @@ public sealed class AutoTestScenario
     /// <summary>모든 입력. 시각 순서이고, 같은 시각은 파일 순서를 지킨다.</summary>
     public IReadOnlyList<AutoTestInput> Inputs => inputs;
 
-    /// <summary>호스트는 Player1(1), 게스트는 Player2(2)를 맡는다.</summary>
-    public static int PlayerOf(AutoTestRole role)
+    /// <summary>두 플레이어가 그 시도에 넣을 입력(시도를 지정하지 않은 입력과 그 시도로 지정한 입력)을 시각 순서로 준다 (S-601).</summary>
+    public IReadOnlyList<AutoTestInput> InputsForAttempt(int attempt)
     {
-        return role == AutoTestRole.Host ? 1 : 2;
+        return inputs.Where(input => input.Attempt == null || input.Attempt == attempt).ToList();
     }
 
-    /// <summary>역할이 맡은 플레이어의 입력만 시각 순서로 준다. 시도를 지정한 입력도 모두 포함한다.</summary>
-    public IReadOnlyList<AutoTestInput> InputsFor(AutoTestRole role)
-    {
-        int playerIndex = PlayerOf(role) - 1;
-        return inputs.Where(input => input.Input.Player == playerIndex).ToList();
-    }
-
-    /// <summary>역할이 맡은 플레이어가 그 시도에 넣을 입력(시도를 지정하지 않은 입력과 그 시도로 지정한 입력)을 시각 순서로 준다 (S-601).</summary>
+    /// <summary>역할이 맡은 플레이어(호스트 Player1, 게스트 Player2)가 그 시도에 넣을 입력을 시각 순서로 준다.</summary>
     public IReadOnlyList<AutoTestInput> InputsFor(AutoTestRole role, int attempt)
     {
-        int playerIndex = PlayerOf(role) - 1;
-        return inputs.Where(input => input.Input.Player == playerIndex && (input.Attempt == null || input.Attempt == attempt)).ToList();
+        int playerIndex = role == AutoTestRole.Host ? 0 : 1;
+        return InputsForAttempt(attempt).Where(input => input.Input.Player == playerIndex).ToList();
     }
 
     public static bool TryParse(string json, out AutoTestScenario scenario, out string error)

@@ -72,10 +72,10 @@
 | `STATE lanes` | 판정한 레일이 바뀔 때마다 `n=1 t=1.060 p1=2 p2=3 merged=false split=-` | 받은 레일 | — |
 | `STATE stage` | `n=1 gameover t=8.316`, `clearing`, `cleared` | 받은 상태 | — |
 | `STATE record` | 시도를 시작할 때와 사망을 기록할 때마다 `n=1 p1=0/1 p2=1/0`(사망/암살) | 받아 표시한 기록 | — |
-| `room` | 판이 남았으면 마지막 시도 1초 뒤 Esc와 같은 경로(`StageController.RequestReturnToRoom`)로 대기방 복귀, 인게임 씬이 내려가고 대기방이 열려 두 플레이어 준비가 꺼질 때까지 대기 | 같은 상태가 될 때까지 대기 | 30초 |
+| `room` | 판이 남았으면 마지막 시도 1초 뒤 Esc와 같은 경로(`StageController.RequestReturnToRoom`)로 대기방 복귀, 인게임 씬이 내려가고 대기방이 열려 자기 플레이어의 준비가 꺼질 때까지 대기(상대 준비는 보지 않음) | 같은 상태가 될 때까지 대기 | 30초 |
 | `STATE room` | `n=1 members=2 ownReady=false`(n은 끝난 판, 자기 플레이어의 준비가 꺼진 것을 본 뒤 남김) | 같음 | — |
 
-- 시간 초과는 `DONE FAIL timeout <단계>`, 로비 실패(S-403 팝업과 같은 원인)는 `DONE FAIL lobby <원인>`, 처리하지 못한 예외는 `DONE FAIL exception <메시지>`, 시나리오 파일 문제는 `DONE FAIL scenario <사유>`이고, 인게임 중 연결이 끊기면 `DONE FAIL disconnected`입니다.
+- 시간 초과는 `DONE FAIL timeout <단계>`, 로비 실패(S-403 팝업과 같은 원인)는 `DONE FAIL lobby <원인>`, 처리하지 못한 예외는 `DONE FAIL exception <메시지>`, 시나리오 파일 문제는 `DONE FAIL scenario <사유>`이고, 인게임 중 연결이 끊기면 `DONE FAIL disconnected`입니다. 단계마다 로비 실패·끊김을 완료 조건보다 먼저 봅니다. 그래서 클리어 확정 중 끊겨 바로 클리어가 되어도 `DONE PASS`가 아니라 끊김으로 끝나고(S-802), 재시도·대기방 복귀 전 1초 대기 중에 끊겨도 같습니다.
 - `STATE lobby`는 NGO 접속과 Steam 로비 멤버 2명을 모두 확인한 뒤 남깁니다(두 갱신의 순서가 정해져 있지 않습니다).
 - 인게임(S-402): 호스트는 Player1, 게스트는 Player2 입력을 맡습니다. 시나리오 시각은 시도마다 출발 시각부터 초 단위이고, 그 시각에 누른 것으로 온라인 입력 경로에 넣습니다. `STATE lanes`·`STATE stage`의 `t`는 호스트가 정한 판정 시각(출발 시각 기준)이므로 두 PC가 같아야 합니다. `split`은 같은 레일일 때 분리하면 각자 갈 레일(`1P,2P`)입니다.
 - `attempts`가 2 이상이면 호스트가 게임 오버·클리어 화면 1초 뒤 자동으로 재시도하고, 마지막 시도가 끝나면 `DONE PASS`입니다.
