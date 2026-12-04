@@ -231,7 +231,7 @@ public class AutoTestScenarioPlaybackTests
         var lanes = new CoopLanes(stage.Player1StartLane, stage.Player2StartLane);
         var timeline = new CoopInputTimeline(lanes);
         var playback = new Playback();
-        var pending = scenario.Inputs.Where(input => input.Attempt == null || input.Attempt == attempt).ToList();
+        var pending = scenario.InputsForAttempt(attempt).ToList();
         LaneSnapshot last = LaneSnapshot.From(lanes);
         var blocked = new List<int>();
 
@@ -302,6 +302,21 @@ public class AutoTestScenarioPlaybackTests
 
         Assert.IsTrue(found, $"{time}초까지 바뀐 레일이 없습니다");
         return result;
+    }
+
+    [Test]
+    public void ClearPath_IsSameInClearRecordAndReturnRoom()
+    {
+        // record 3회차와 return-room 2회차는 clear의 입력(클리어 경로)을 그대로 쓴다. 한 파일만 고치면 기대 결과가 서로 어긋난다.
+        var clear = Describe(LoadScenario("clear").InputsForAttempt(1));
+
+        CollectionAssert.AreEqual(clear, Describe(LoadScenario("record").InputsForAttempt(3)), "record 3회차");
+        CollectionAssert.AreEqual(clear, Describe(LoadScenario("return-room").InputsForAttempt(2)), "return-room 2회차");
+    }
+
+    private static List<(float time, int player, int move, bool split)> Describe(IEnumerable<AutoTestInput> inputs)
+    {
+        return inputs.Select(input => (input.Time, input.Input.Player, input.Input.Move, input.Input.Split)).ToList();
     }
 
     private static AutoTestScenario LoadScenario(string name)

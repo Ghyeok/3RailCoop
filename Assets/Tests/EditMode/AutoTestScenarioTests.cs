@@ -55,8 +55,8 @@ public class AutoTestScenarioTests
     {
         AutoTestScenario.TryParse(MIXED, out AutoTestScenario scenario, out _);
 
-        var host = scenario.InputsFor(AutoTestRole.Host);
-        var guest = scenario.InputsFor(AutoTestRole.Guest);
+        var host = scenario.InputsFor(AutoTestRole.Host, 1);
+        var guest = scenario.InputsFor(AutoTestRole.Guest, 1);
 
         Assert.AreEqual(2, host.Count);
         Assert.IsTrue(host.All(input => input.Input.Player == 0), "호스트는 Player1");
@@ -85,7 +85,7 @@ public class AutoTestScenarioTests
         CollectionAssert.AreEqual(new[] { 1.0f }, scenario.InputsFor(AutoTestRole.Host, 3).Select(input => input.Time).ToArray());
         CollectionAssert.IsEmpty(scenario.InputsFor(AutoTestRole.Guest, 2));
         CollectionAssert.AreEqual(new[] { 3.0f }, scenario.InputsFor(AutoTestRole.Guest, 3).Select(input => input.Time).ToArray());
-        Assert.AreEqual(2, scenario.InputsFor(AutoTestRole.Host).Count, "시도와 관계없이 맡은 입력 전부");
+        CollectionAssert.AreEqual(new[] { 1.0f, 3.0f }, scenario.InputsForAttempt(3).Select(input => input.Time).ToArray(), "두 플레이어");
     }
 
     [Test]
@@ -94,7 +94,7 @@ public class AutoTestScenarioTests
         Assert.IsTrue(AutoTestScenario.TryParse("{ \"name\": \"connect\" }", out AutoTestScenario scenario, out string error), error);
 
         CollectionAssert.IsEmpty(scenario.Inputs);
-        CollectionAssert.IsEmpty(scenario.InputsFor(AutoTestRole.Guest));
+        CollectionAssert.IsEmpty(scenario.InputsFor(AutoTestRole.Guest, 1));
     }
 
     [Test]

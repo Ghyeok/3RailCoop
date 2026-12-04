@@ -3,6 +3,7 @@
     "rootNamespace": "",
     "references": [
         "ThreeRailCoop",
+        "ThreeRailCoop.AutoTest",
         "Unity.TextMeshPro",
         "UnityEngine.UI",
         "Unity.Netcode.Runtime",

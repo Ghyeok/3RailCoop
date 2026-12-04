@@ -25,7 +25,7 @@ public class UI_LobbyCanvas : MonoBehaviour
     [Tooltip("Steam 오버레이가 꺼져 있을 때 여는 친구 초대 팝업 프리팹.")]
     [SerializeField] private UI_Popup friendInvitePopup;
 
-    /// <summary>대기방 화면이 열려 있는지 (S-702 자동 테스트).</summary>
+    /// <summary>대기방 화면이 열려 있는지. 인게임에서 돌아온 화면 로그(InGameSceneFlow)와 자동 테스트(S-702)가 쓴다.</summary>
     public bool IsWaitingRoomOpen => waitingRoomPanel.activeInHierarchy;
 
     private void OnEnable()

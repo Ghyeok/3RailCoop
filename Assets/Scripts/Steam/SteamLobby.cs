@@ -30,6 +30,9 @@ public class SteamLobby : MonoBehaviour
     /// </summary>
     public CSteamID CurrentLobbyId => currentLobbyId;
 
+    /// <summary>지금 Steam 로비의 멤버 수. 로비 밖이면 0이다 (S-801 자동 테스트).</summary>
+    public int MemberCount => IsInLobby ? SteamMatchmaking.GetNumLobbyMembers(currentLobbyId) : 0;
+
     /// <summary>
     /// 로비 생성·참가 과정의 실패. UI가 원인을 적은 오류 팝업을 띄운다 (S-403).
     /// </summary>
@@ -53,8 +56,8 @@ public class SteamLobby : MonoBehaviour
     private Callback<SteamServersDisconnected_t> steamServersDisconnected;
     private Callback<SteamServersConnected_t> steamServersConnected;
 
-    /// <summary>호스트가 로비 데이터에 남기는 자기 Steam ID 키. 자동 테스트 게스트(S-801)는 이 값이 보인 뒤 참가한다.</summary>
-    public const string HOST_STEAM_ID_KEY = "HostSteamId";
+    /// <summary>호스트가 로비 데이터에 남기는 자기 Steam ID 키. 게스트는 입장할 때 이 값으로 호스트에 접속한다.</summary>
+    private const string HOST_STEAM_ID_KEY = "HostSteamId";
 
     private static double Now => Time.realtimeSinceStartupAsDouble;
 
@@ -456,6 +459,15 @@ public class SteamLobby : MonoBehaviour
     private void OnLobbyJoinRequested(GameLobbyJoinRequested_t callback)
     {
         JoinLobby(callback.m_steamIDLobby);
+    }
+
+    /// <summary>
+    /// 호스트가 로비 데이터에 자기 Steam ID를 남겼는지. 남기기 전에 참가하면 호스트에 접속할 수 없어 참가에 실패한다.
+    /// 자동 테스트 게스트(S-801)는 이것이 참이 된 뒤 참가한다.
+    /// </summary>
+    public static bool HasHostData(CSteamID lobbyId)
+    {
+        return !string.IsNullOrEmpty(SteamMatchmaking.GetLobbyData(lobbyId, HOST_STEAM_ID_KEY));
     }
 
     /// <summary>
