@@ -14,8 +14,11 @@ public static class StagePatternPlanner
         /// <summary>생성할 순서대로 놓인 후보 목록의 인덱스.</summary>
         public readonly List<int> PatternIndices = new List<int>();
 
-        /// <summary>장애물이 있는 유효한 패턴이 아니라 후보에서 뺀 인덱스(빈 참조, 유효하지 않은 사이클, 장애물 없음).</summary>
-        public readonly List<int> UnusablePoolIndices = new List<int>();
+        /// <summary>생성할 사이클 목록. 패턴마다 앞에 빈 사이클을 넣고 패턴의 사이클을 이어 붙였다 (D-012).</summary>
+        public readonly List<int> Cycles = new List<int>();
+
+        /// <summary>장애물이 있는 유효한 패턴이 아니라 후보에서 뺀 패턴과 이유(빈 참조, 유효하지 않은 사이클, 장애물 없음). 후보 순서다.</summary>
+        public readonly List<PatternIssue> UnusablePool = new List<PatternIssue>();
 
         /// <summary>비율을 줬지만 유효한 패턴이 없어 남은 난이도에 개수를 나눈 난이도 (D-013).</summary>
         public readonly List<int> MissingDifficulties = new List<int>();
@@ -30,13 +33,14 @@ public static class StagePatternPlanner
     }
 
     /// <summary>
-    /// 패턴 순서를 정한다. pool은 후보 패턴의 (사이클, 난이도) 목록이고 사이클이 null이면 빈 참조다.
-    /// pickIndex(개수)는 0 이상 개수 미만의 정수를 돌려준다.
+    /// 패턴 순서를 정하고, 시작과 패턴 사이(패턴마다 앞)에 빈 사이클을 emptyCyclesBetweenPatterns개 넣은 사이클 목록을 만든다.
+    /// pool은 후보 패턴의 (사이클, 난이도) 목록이고 사이클이 null이면 빈 참조다. pickIndex(개수)는 0 이상 개수 미만의 정수를 돌려준다.
     /// </summary>
     public static Plan Create(
         int patternCount,
         IReadOnlyList<(int Difficulty, float Percent)> shares,
         IReadOnlyList<(IReadOnlyList<int> Cycles, int Difficulty)> pool,
+        int emptyCyclesBetweenPatterns,
         Func<int, int> pickIndex)
     {
         var plan = new Plan();
@@ -44,10 +48,9 @@ public static class StagePatternPlanner
         var candidates = new Dictionary<int, List<int>>();
         for (int i = 0; i < pool.Count; i++)
         {
-            IReadOnlyList<int> cycles = pool[i].Cycles;
-            if (!ObstaclePatternResolver.IsValid(cycles) || !ObstaclePatternResolver.HasObstacle(cycles))
+            if (ObstaclePatternResolver.FindIssue(i, pool[i].Cycles) is PatternIssue issue)
             {
-                plan.UnusablePoolIndices.Add(i);
+                plan.UnusablePool.Add(issue);
                 continue;
             }
 
@@ -97,15 +100,14 @@ public static class StagePatternPlanner
         }
 
         Shuffle(plan.PatternIndices, pickIndex);
-        return plan;
-    }
 
-    /// <summary>
-    /// 클리어 지점을 플레이어가 시작 위치부터 전진한 거리로 돌려준다. 마지막 장애물 Z보다 margin만큼 뒤다.
-    /// </summary>
-    public static float GetClearDistance(float playerStartZ, float lastObstacleZ, float margin)
-    {
-        return lastObstacleZ - playerStartZ + margin;
+        foreach (int index in plan.PatternIndices)
+        {
+            for (int i = 0; i < emptyCyclesBetweenPatterns; i++) plan.Cycles.Add(0);
+            plan.Cycles.AddRange(pool[index].Cycles);
+        }
+
+        return plan;
     }
 
     private static float[] Percents(List<(int Difficulty, float Percent)> shares)

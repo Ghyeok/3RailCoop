@@ -52,47 +52,34 @@ public class ObstacleSpawner : MonoBehaviour
 
     private readonly List<int> lanesBuffer = new List<int>();
     private readonly List<GameObject> spawnedObstacles = new List<GameObject>();
-    private readonly List<ObstaclePattern> attemptPatterns = new List<ObstaclePattern>();
-    private readonly List<int> attemptCycles = new List<int>();
     private bool canSpawn;
     private bool spawning;
     private System.Random attemptRandom;
-    private int nextCycleIndex;
     private double standaloneStartTime;
     private float referenceStartZ;
-    private int lastObstacleCycleIndex = -1;
-    private int LatestCycleIndex => nextCycleIndex - 1; // 마지막으로 생성한 사이클 번호
-    private float latestCycleZ;
+
+    // 이번 시도의 사이클과 생성 진행 상태. Start 전에는 null이고, 설정 오류로 생성할 수 없으면 빈 일정이다.
+    private ObstacleSchedule schedule;
 
     /// <summary>지금 쓰는 패턴 순서. 온라인 호스트가 게스트에 같은 순서를 알린다 (S-402).</summary>
     public PatternOrder CurrentPatternOrder => patternOrder;
 
     /// <summary>이번 시도의 사이클을 모두 생성했는지. 생성할 수 없는 설정이면 처음부터 true다.</summary>
-    public bool HasFinishedSpawning { get; private set; }
+    public bool HasFinishedSpawning => schedule != null && schedule.IsComplete;
 
     /// <summary>이번 시도에서 마지막으로 장애물을 생성한 월드 Z. 아직 없거나 장애물이 하나도 없으면 null이다.</summary>
-    public float? LastObstacleZ { get; private set; }
+    public float? LastObstacleZ => schedule?.LatestObstacleZ;
 
-    /// <summary>이번 시도의 마지막 장애물 사이클을 생성했는지. 뒤따르는 빈 사이클은 기다리지 않는다 (클리어 판정, D-017).</summary>
-    public bool HasSpawnedLastObstacle => StageClearTiming.HasSpawnedLastObstacle(LatestCycleIndex, lastObstacleCycleIndex);
-
-    /// <summary>이번 시도의 마지막 장애물 사이클이 모두 지워졌는지 (클리어 화면, D-017).</summary>
-    public bool HasDespawnedLastObstacle =>
-        StageClearTiming.HasDespawnedLastObstacle(LatestCycleIndex, lastObstacleCycleIndex, spawnedObstacles.Count);
-
-    /// <summary>
-    /// 이번 시도의 마지막 장애물 Z를 생성 전에 예상한다 (진행 바, D-015). 아직 계획하지 않았거나 장애물이 없으면 null이다.
-    /// 사이클마다 실제 생성 Z로 다시 맞추므로 대기 지연이 쌓여도 예상이 크게 어긋나지 않는다.
-    /// </summary>
+    /// <summary>이번 시도의 마지막 장애물 Z를 생성 전에 예상한다 (진행 바, D-015). 아직 계획하지 않았거나 장애물이 없으면 null이다.</summary>
     public float? EstimateLastObstacleZ(float forwardSpeed)
     {
-        if (lastObstacleCycleIndex < 0 || LatestCycleIndex < 0) return null;
+        return schedule?.EstimateFinalObstacleZ(cycleIntervalSeconds, forwardSpeed);
+    }
 
-        // 마지막 장애물을 이미 생성했으면 뒤따르는 빈 사이클과 관계없이 실제 Z를 쓴다.
-        if (LatestCycleIndex >= lastObstacleCycleIndex) return LastObstacleZ;
-
-        int remainingCycles = Math.Max(0, lastObstacleCycleIndex - LatestCycleIndex);
-        return StageProgress.EstimateLastObstacleZ(latestCycleZ, remainingCycles, cycleIntervalSeconds, forwardSpeed);
+    /// <summary>이번 시도의 클리어 지점 (D-017). 거리는 플레이어가 시작 위치 playerStartZ부터 전진한 거리다.</summary>
+    public ClearPoint GetClearPoint(float playerStartZ, float margin, float fallbackDistance, float forwardSpeed)
+    {
+        return ClearPoint.From(schedule, spawnedObstacles.Count, playerStartZ, margin, fallbackDistance, cycleIntervalSeconds, forwardSpeed);
     }
 
     private void Start()
@@ -100,7 +87,7 @@ public class ObstacleSpawner : MonoBehaviour
         if (obstaclePrefab == null || forwardReference == null)
         {
             Debug.LogError("장애물 프리팹과 전진 기준 오브젝트를 설정해야 합니다. 장애물 없이 진행합니다.", this);
-            HasFinishedSpawning = true;
+            schedule = new ObstacleSchedule(Array.Empty<int>());
             return;
         }
 
@@ -180,18 +167,12 @@ public class ObstacleSpawner : MonoBehaviour
         if (order is PatternOrder attemptOrder) patternOrder = attemptOrder;
 
         attemptRandom = new System.Random(seed);
-        HasFinishedSpawning = false;
-        LastObstacleZ = null;
-        if (patternOrder == PatternOrder.Random) PlanRandomAttemptCycles();
-        else ResolveFixedAttemptCycles();
-
-        lastObstacleCycleIndex = attemptCycles.FindLastIndex(cycle => cycle != 0);
-        if (lastObstacleCycleIndex < 0)
+        schedule = new ObstacleSchedule(patternOrder == PatternOrder.Random ? PlanRandomAttemptCycles() : ResolveFixedAttemptCycles());
+        if (schedule.FinalObstacleCycle < 0)
         {
             Debug.LogError("장애물 패턴 설정 오류: 장애물이 있는 유효한 패턴이 없어 장애물 없이 진행합니다.", this);
         }
 
-        nextCycleIndex = 0;
         standaloneStartTime = Time.timeAsDouble;
         referenceStartZ = forwardReference.position.z;
         spawning = true;
@@ -203,20 +184,14 @@ public class ObstacleSpawner : MonoBehaviour
     {
         if (!TryGetAttemptClock(out double now, out double start)) return;
 
-        while (nextCycleIndex < attemptCycles.Count
-               && now >= StageTiming.CycleSpawnTime(start, nextCycleIndex, cycleIntervalSeconds))
+        while (!schedule.IsComplete && now >= StageTiming.CycleSpawnTime(start, schedule.NextCycleIndex, cycleIntervalSeconds))
         {
-            float spawnZ = GetCycleSpawnZ(nextCycleIndex);
-            if (SpawnCycle(attemptCycles[nextCycleIndex], spawnZ)) LastObstacleZ = spawnZ;
-            latestCycleZ = spawnZ;
-            nextCycleIndex++;
+            int cycleIndex = schedule.NextCycleIndex;
+            float spawnZ = GetCycleSpawnZ(cycleIndex);
+            schedule.MarkSpawned(spawnZ, SpawnCycle(schedule.Cycles[cycleIndex], spawnZ));
         }
 
-        if (nextCycleIndex >= attemptCycles.Count)
-        {
-            HasFinishedSpawning = true;
-            spawning = false;
-        }
+        if (schedule.IsComplete) spawning = false;
     }
 
     /// <summary>
@@ -254,9 +229,9 @@ public class ObstacleSpawner : MonoBehaviour
     }
 
     /// <summary>
-    /// 이번 시도에 생성할 패턴을 정한다. 잘못된 패턴은 유효한 패턴으로 무작위 대체하고 오류 로그를 남긴다 (D-009).
+    /// 이번 시도에 생성할 사이클을 패턴 목록 순서로 정한다. 잘못된 패턴은 유효한 패턴으로 무작위 대체하고 오류 로그를 남긴다 (D-009).
     /// </summary>
-    private void ResolveFixedAttemptCycles()
+    private List<int> ResolveFixedAttemptCycles()
     {
         var cycles = new List<IReadOnlyList<int>>(patterns.Count);
         foreach (ObstaclePattern pattern in patterns)
@@ -264,23 +239,16 @@ public class ObstacleSpawner : MonoBehaviour
             cycles.Add(pattern != null ? pattern.Cycles : null);
         }
 
-        int[] resolved = ObstaclePatternResolver.Resolve(cycles, count => attemptRandom.Next(count));
-
-        attemptPatterns.Clear();
-        for (int i = 0; i < resolved.Length; i++)
-        {
-            if (resolved[i] != i) LogPatternError(i, resolved[i]);
-            if (resolved[i] != ObstaclePatternResolver.NO_REPLACEMENT) attemptPatterns.Add(patterns[resolved[i]]);
-        }
-
-        attemptCycles.Clear();
-        foreach (ObstaclePattern pattern in attemptPatterns) attemptCycles.AddRange(pattern.Cycles);
+        var issues = new List<PatternIssue>();
+        List<int> attemptCycles = ObstaclePatternResolver.ResolveCycles(cycles, count => attemptRandom.Next(count), issues);
+        foreach (PatternIssue issue in issues) LogPatternError(issue);
+        return attemptCycles;
     }
 
     /// <summary>
-    /// 후보 목록에서 난이도 비율대로 패턴을 골라 섞고, 시작과 패턴 사이에 빈 사이클을 넣는다 (D-012, D-013).
+    /// 후보 목록에서 난이도 비율대로 패턴을 골라 섞고, 시작과 패턴 사이에 빈 사이클을 넣은 사이클을 정한다 (D-012, D-013).
     /// </summary>
-    private void PlanRandomAttemptCycles()
+    private List<int> PlanRandomAttemptCycles()
     {
         var shares = new List<(int Difficulty, float Percent)>(difficultyShares.Count);
         foreach (DifficultyShare share in difficultyShares) shares.Add((share.difficulty, share.percent));
@@ -291,9 +259,10 @@ public class ObstacleSpawner : MonoBehaviour
             pool.Add(pattern != null ? (pattern.Cycles, pattern.Difficulty) : (null, 0));
         }
 
-        StagePatternPlanner.Plan plan = StagePatternPlanner.Create(randomPatternCount, shares, pool, count => attemptRandom.Next(count));
+        StagePatternPlanner.Plan plan = StagePatternPlanner.Create(
+            randomPatternCount, shares, pool, emptyCyclesBetweenPatterns, count => attemptRandom.Next(count));
 
-        foreach (int index in plan.UnusablePoolIndices) LogUnusablePoolPattern(index);
+        foreach (PatternIssue issue in plan.UnusablePool) LogUnusablePoolPattern(issue);
         if (plan.NoAllowedDifficulty)
         {
             Debug.LogError("난이도 비율 설정 오류: 비율이 0보다 큰 난이도가 없습니다.", this);
@@ -310,46 +279,35 @@ public class ObstacleSpawner : MonoBehaviour
             Debug.LogError($"난이도 비율 설정 오류: 난이도 {difficulty}에 유효한 패턴이 없습니다. {missingResult}.", this);
         }
 
-        attemptCycles.Clear();
-        foreach (int index in plan.PatternIndices)
-        {
-            for (int i = 0; i < emptyCyclesBetweenPatterns; i++) attemptCycles.Add(0);
-            attemptCycles.AddRange(randomPatternPool[index].Cycles);
-        }
+        return plan.Cycles;
     }
 
-    private void LogUnusablePoolPattern(int index)
+    private void LogUnusablePoolPattern(PatternIssue issue)
     {
-        ObstaclePattern pattern = randomPatternPool[index];
-        string reason;
-        if (pattern == null) reason = "빈 참조";
-        else if (!ObstaclePatternResolver.IsValid(pattern.Cycles)) reason = $"{pattern.name}, 유효하지 않은 사이클 {FindInvalidCycle(pattern)}";
-        else reason = $"{pattern.name}, 장애물 없음";
-
+        ObstaclePattern pattern = randomPatternPool[issue.Index];
         Object context = pattern != null ? (Object)pattern : this;
-        Debug.LogError($"장애물 패턴 설정 오류: 무작위 후보 {index + 1}번째 패턴({reason}). 후보에서 제외합니다.", context);
+        Debug.LogError($"장애물 패턴 설정 오류: 무작위 후보 {issue.Index + 1}번째 패턴({DescribeIssue(issue, pattern)}). 후보에서 제외합니다.", context);
     }
 
-    private void LogPatternError(int index, int replacement)
+    private void LogPatternError(PatternIssue issue)
     {
-        ObstaclePattern pattern = patterns[index];
-        string reason = pattern == null ? "빈 참조" : $"{pattern.name}, 유효하지 않은 사이클 {FindInvalidCycle(pattern)}";
-        string result = replacement == ObstaclePatternResolver.NO_REPLACEMENT
+        ObstaclePattern pattern = patterns[issue.Index];
+        string result = issue.Replacement == ObstaclePatternResolver.NO_REPLACEMENT
             ? "대체할 패턴이 없어 건너뜁니다"
-            : $"{patterns[replacement].name}(으)로 대체합니다";
+            : $"{patterns[issue.Replacement].name}(으)로 대체합니다";
 
         Object context = pattern != null ? (Object)pattern : this;
-        Debug.LogError($"장애물 패턴 설정 오류: {index + 1}번째 패턴({reason}). {result}.", context);
+        Debug.LogError($"장애물 패턴 설정 오류: {issue.Index + 1}번째 패턴({DescribeIssue(issue, pattern)}). {result}.", context);
     }
 
-    private static int FindInvalidCycle(ObstaclePattern pattern)
+    private static string DescribeIssue(PatternIssue issue, ObstaclePattern pattern)
     {
-        foreach (int cycle in pattern.Cycles)
+        switch (issue.Problem)
         {
-            if (!ObstacleCycle.IsValid(cycle)) return cycle;
+            case PatternProblem.MissingReference: return "빈 참조";
+            case PatternProblem.InvalidCycle: return $"{pattern.name}, 유효하지 않은 사이클 {issue.InvalidCycle}";
+            default: return $"{pattern.name}, 장애물 없음";
         }
-
-        return 0;
     }
 
     /// <summary>

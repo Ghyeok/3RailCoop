@@ -67,12 +67,4 @@ public class StageProgressTests
 
         Assert.AreEqual(0f, progress.Value);
     }
-
-    [Test]
-    public void EstimateLastObstacleZ_AdvancesByIntervalTimesSpeedPerRemainingCycle()
-    {
-        // 최근 사이클 생성 Z 12, 남은 사이클 3, 간격 1초, 속도 5.
-        Assert.AreEqual(27f, StageProgress.EstimateLastObstacleZ(12f, 3, 1f, 5f), 1e-6f);
-        Assert.AreEqual(12f, StageProgress.EstimateLastObstacleZ(12f, 0, 1f, 5f), 1e-6f);
-    }
 }
