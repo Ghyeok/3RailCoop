@@ -1,64 +1,10 @@
-using System;
 using NUnit.Framework;
 
 /// <summary>
-/// 인게임 연결 종료 뒤 돌아가는 시점·팝업과 로비 화면 선택 (S-702, D-027).
+/// 인게임 씬을 불러온 순간의 상대 끊김 판단과 로비 화면 선택 (S-702, D-027). 복귀 시점·팝업은 <see cref="LobbyReturnStateTests"/>가 확인한다.
 /// </summary>
 public class LobbyReturnRulesTests
 {
-    [Test]
-    public void DisconnectReturn_WaitsThreeSeconds()
-    {
-        Assert.AreEqual(3.0, LobbyReturnRules.DISCONNECT_RETURN_DELAY_SECONDS);
-
-        Assert.IsFalse(LobbyReturnRules.IsDisconnectReturnDue(10.0, 10.0));
-        Assert.IsFalse(LobbyReturnRules.IsDisconnectReturnDue(12.999, 10.0));
-        Assert.IsTrue(LobbyReturnRules.IsDisconnectReturnDue(13.0, 10.0));
-        Assert.IsTrue(LobbyReturnRules.IsDisconnectReturnDue(20.0, 10.0));
-    }
-
-    [Test]
-    public void ReturnDue_WhenHostChoseRoom_OrThreeSecondsAfterDisconnect()
-    {
-        Assert.IsFalse(LobbyReturnRules.IsReturnDue(false, null, 100.0), "고르지도 끊기지도 않았다");
-        Assert.IsTrue(LobbyReturnRules.IsReturnDue(true, null, 100.0), "호스트가 Esc로 골랐으면 바로");
-        Assert.IsFalse(LobbyReturnRules.IsReturnDue(false, 98.0, 100.0), "끊긴 뒤 2초");
-        Assert.IsTrue(LobbyReturnRules.IsReturnDue(false, 97.0, 100.0), "끊긴 뒤 3초");
-        Assert.IsTrue(LobbyReturnRules.IsReturnDue(true, 99.5, 100.0), "복귀를 고른 뒤 끊겨도 기다리지 않는다");
-    }
-
-    [Test]
-    public void DisconnectNotice_HostStillHosting_OtherPlayerLeft()
-    {
-        Assert.AreEqual(LobbyFailure.OtherPlayerLeft, LobbyReturnRules.DisconnectNotice(OnlineRole.Host, true));
-    }
-
-    [Test]
-    public void DisconnectNotice_HostOwnNetworkStopped_ConnectionLost()
-    {
-        // 호스트 자신의 NGO가 멈추면 로비를 떠나 메인 메뉴로 가므로 상대가 나갔다고 알리지 않는다.
-        Assert.AreEqual(LobbyFailure.ConnectionLost, LobbyReturnRules.DisconnectNotice(OnlineRole.Host, false));
-    }
-
-    [TestCase(true)]
-    [TestCase(false)]
-    public void DisconnectNotice_Guest_HostConnectionLost(bool hostStillRunning)
-    {
-        Assert.AreEqual(LobbyFailure.HostConnectionLost, LobbyReturnRules.DisconnectNotice(OnlineRole.Guest, hostStillRunning));
-    }
-
-    [Test]
-    public void DisconnectNotice_RoleUnknownBecauseNetworkStoppedDuringLoad_ConnectionLost()
-    {
-        Assert.AreEqual(LobbyFailure.ConnectionLost, LobbyReturnRules.DisconnectNotice(OnlineRole.Local, false));
-    }
-
-    [Test]
-    public void DisconnectNotice_UnknownRole_Throws()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() => LobbyReturnRules.DisconnectNotice((OnlineRole)99, false));
-    }
-
     [Test]
     public void PeerGoneOnLoad_NetworkStopped()
     {

@@ -7,7 +7,7 @@ public class LaneSnapshotTests
     public void FromLanes_CarriesSplitLanesWhenSameLane()
     {
         var lanes = new CoopLanes(1, 3);
-        Assert.AreEqual(LaneSnapshot.AtStart(1, 3), LaneSnapshot.From(lanes));
+        Assert.AreEqual(new LaneSnapshot(1, 3, false, false, 0, 0), LaneSnapshot.From(lanes), "시작 상태");
 
         lanes.Step(1f, new[] { new CoopInput(0, 1, false), new CoopInput(1, -1, false) }, 0f, 0.1f);
         LaneSnapshot confirming = LaneSnapshot.From(lanes);
@@ -31,6 +31,6 @@ public class LaneSnapshotTests
 
         Assert.AreEqual(0, snapshot.Player1SplitLane);
         Assert.AreEqual(0, snapshot.Player2SplitLane);
-        Assert.AreEqual(LaneSnapshot.AtStart(1, 3), snapshot);
+        Assert.AreEqual(new LaneSnapshot(1, 3, false, false, 0, 0), snapshot);
     }
 }

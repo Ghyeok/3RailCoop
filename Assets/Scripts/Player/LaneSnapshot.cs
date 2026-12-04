@@ -29,12 +29,6 @@ public readonly struct LaneSnapshot : IEquatable<LaneSnapshot>
         return new LaneSnapshot(lanes.Player1Lane, lanes.Player2Lane, lanes.IsMerged, sameLane, split1, split2);
     }
 
-    /// <summary>시작 레일 상태 (합체·확인 없음).</summary>
-    public static LaneSnapshot AtStart(int player1Lane, int player2Lane)
-    {
-        return new LaneSnapshot(player1Lane, player2Lane, false, false, 0, 0);
-    }
-
     public bool Equals(LaneSnapshot other)
     {
         return Player1Lane == other.Player1Lane && Player2Lane == other.Player2Lane && Merged == other.Merged

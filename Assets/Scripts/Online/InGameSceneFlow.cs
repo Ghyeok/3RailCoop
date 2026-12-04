@@ -14,9 +14,6 @@ public class InGameSceneFlow : MonoBehaviour
 {
     public const string IN_GAME_SCENE = "InGameScene";
 
-    // 인게임 씬을 내리지 못했으면(다른 씬 이벤트 진행 중 등) 이만큼 뒤에 다시 시도한다.
-    private const double RETURN_RETRY_SECONDS = 1.0;
-
     [SerializeField] private UI_LobbyCanvas lobbyCanvas;
     [Tooltip("인게임 동안 끄는 LobbyScene 화면 오브젝트(카메라·조명·볼륨·캔버스). Steam·NGO 오브젝트와 SteamLobby는 넣지 않는다.")]
     [SerializeField] private GameObject[] lobbyViewObjects = new GameObject[0];
@@ -27,12 +24,8 @@ public class InGameSceneFlow : MonoBehaviour
     private InGameNetwork network;
     private NetworkSceneManager unloadSource;
 
-    // 이번 인게임의 복귀 상태. 인게임 씬이 내려가면 모두 처음으로 돌린다.
-    private bool returnRequested;
-    private double? disconnectedAt;
-    private OnlineRole disconnectedRole;
-    private double? retryAt;
-    private bool returning;
+    // 이번 인게임의 복귀 상태. 인게임 씬이 들어오고 내려갈 때 새로 만든다.
+    private LobbyReturnState returnState = new LobbyReturnState();
 
     /// <summary>인게임 씬이 불려 있는지.</summary>
     public bool IsInGame => inGameScene.IsValid() && inGameScene.isLoaded;
@@ -52,14 +45,13 @@ public class InGameSceneFlow : MonoBehaviour
 
     private void Update()
     {
-        if (returning || !IsInGame) return;
+        if (!IsInGame) return;
 
         double now = Time.realtimeSinceStartupAsDouble;
-        if (!LobbyReturnRules.IsReturnDue(returnRequested, disconnectedAt, now)) return;
-        if (retryAt is double retry && now < retry) return;
+        if (!returnState.ShouldBeginReturn(now)) return;
 
-        if (BeginReturn()) retryAt = null;
-        else retryAt = now + RETURN_RETRY_SECONDS;
+        if (BeginReturn()) returnState.OnReturnStarted();
+        else returnState.OnReturnFailed(now);
     }
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -67,7 +59,7 @@ public class InGameSceneFlow : MonoBehaviour
         if (scene.name != IN_GAME_SCENE) return;
 
         inGameScene = scene;
-        ResetReturnState();
+        returnState = new LobbyReturnState();
         // 새로 만드는 오브젝트(장애물)와 조명 설정이 인게임 씬을 따르도록 활성 씬으로 둔다. 내리면 함께 정리된다.
         SceneManager.SetActiveScene(scene);
         SetLobbyView(false);
@@ -76,16 +68,19 @@ public class InGameSceneFlow : MonoBehaviour
 
         // 씬을 불러오는 동안 끊겼으면 끊김 이벤트를 놓쳤으므로 들어오자마자 멈추고 정해진 시간 뒤 돌아간다.
         // 로비 없이 인게임 씬만 부른 경우(NetworkManager 없음)는 로컬 플레이라 보지 않는다.
+        // 인게임 씬에 InGameNetwork가 하나 있음은 씬 구성 테스트(InGameSceneSetupTests)가 확인한다.
         var manager = NetworkManager.Singleton;
-        if (manager == null) return;
+        if (manager == null || network == null) return;
 
-        bool peerGone = (network != null && network.IsDisconnected) ||
-            LobbyReturnRules.IsPeerGoneOnLoad(manager.IsListening, manager.IsServer, manager.IsServer ? manager.ConnectedClientsIds.Count : 0);
-        if (!peerGone) return;
+        bool alreadyReported = network.IsDisconnected;
+        if (!alreadyReported &&
+            !LobbyReturnRules.IsPeerGoneOnLoad(manager.IsListening, manager.IsServer, manager.IsServer ? manager.ConnectedClientsIds.Count : 0)) return;
 
         Debug.LogWarning("인게임 씬을 불러오는 동안 상대와 연결이 끊겼습니다.");
-        if (stage != null) stage.OnPeerDisconnected();
-        MarkDisconnected(network != null ? network.Role : OnlineRole.Local);
+        // InGameNetwork가 멈추고 끊김을 알리면 구독한 OnDisconnected가 기록한다.
+        // 이 흐름이 구독하기 전에 이미 알렸으면 다시 알리지 않으므로 여기서 기록한다.
+        if (alreadyReported) MarkDisconnected(network.Role);
+        else network.ReportPeerGoneOnLoad();
     }
 
     private void OnSceneUnloaded(Scene scene)
@@ -93,12 +88,11 @@ public class InGameSceneFlow : MonoBehaviour
         if (scene != inGameScene) return;
 
         // 복귀를 시작한 뒤에 끊겨도 원인 팝업을 띄운다. 호스트는 자기 NGO가 아직 실행 중이면(게스트가 나감) 대기방에 남는다.
-        LobbyFailure? notice = disconnectedAt == null ? (LobbyFailure?)null
-            : LobbyReturnRules.DisconnectNotice(disconnectedRole, IsHostRunning(NetworkManager.Singleton));
+        LobbyFailure? notice = returnState.NoticeOnUnload(IsHostRunning(NetworkManager.Singleton));
 
         DetachInGame();
         inGameScene = default;
-        ResetReturnState();
+        returnState = new LobbyReturnState();
 
         SceneManager.SetActiveScene(gameObject.scene);
         // 캔버스가 다시 켜지며 지금 로비 상태로 대기방·방 만들기 화면을 고른다.
@@ -108,14 +102,6 @@ public class InGameSceneFlow : MonoBehaviour
 
         if (notice is LobbyFailure failure && lobbyCanvas != null)
             lobbyCanvas.ShowLobbyError(failure);
-    }
-
-    private void ResetReturnState()
-    {
-        returnRequested = false;
-        disconnectedAt = null;
-        retryAt = null;
-        returning = false;
     }
 
     private void AttachInGame(Scene scene)
@@ -175,7 +161,7 @@ public class InGameSceneFlow : MonoBehaviour
     /// <summary>호스트가 Esc로 복귀를 골랐다. 다음 Update에서 인게임 씬을 내리고, 내리지 못하면 다시 시도한다.</summary>
     private void OnReturnToRoomRequested()
     {
-        returnRequested = true;
+        returnState.RequestReturn();
     }
 
     private void OnDisconnected()
@@ -185,12 +171,10 @@ public class InGameSceneFlow : MonoBehaviour
 
     private void MarkDisconnected(OnlineRole role)
     {
-        if (disconnectedAt != null) return;
+        if (!returnState.MarkDisconnected(role, Time.realtimeSinceStartupAsDouble)) return;
 
-        disconnectedAt = Time.realtimeSinceStartupAsDouble;
-        disconnectedRole = role;
-        if (!returning && !returnRequested)
-            Debug.Log($"연결이 끊겨 {LobbyReturnRules.DISCONNECT_RETURN_DELAY_SECONDS:0}초 뒤 돌아갑니다.");
+        if (!returnState.IsReturnChosen)
+            Debug.Log($"연결이 끊겨 {LobbyReturnState.DISCONNECT_RETURN_DELAY_SECONDS:0}초 뒤 돌아갑니다.");
     }
 
     /// <summary>
@@ -206,20 +190,19 @@ public class InGameSceneFlow : MonoBehaviour
             SceneEventProgressStatus status = manager.SceneManager.UnloadScene(inGameScene);
             if (status != SceneEventProgressStatus.Started)
             {
-                Debug.LogWarning($"인게임 씬을 내리지 못해 {RETURN_RETRY_SECONDS:0}초 뒤 다시 시도합니다: {status}");
+                Debug.LogWarning($"인게임 씬을 내리지 못해 {LobbyReturnState.RETURN_RETRY_SECONDS:0}초 뒤 다시 시도합니다: {status}");
                 return false;
             }
         }
         else if (SceneManager.UnloadSceneAsync(inGameScene) == null)
         {
-            Debug.LogWarning($"인게임 씬을 내리지 못해 {RETURN_RETRY_SECONDS:0}초 뒤 다시 시도합니다.");
+            Debug.LogWarning($"인게임 씬을 내리지 못해 {LobbyReturnState.RETURN_RETRY_SECONDS:0}초 뒤 다시 시도합니다.");
             return false;
         }
 
         // NGO로 내리면 OnUnload에서 이미 껐다. 이 PC에서만 내리는 경우를 위해 여기서도 끈다(파괴는 다음 프레임부터 일어난다).
         FreezeInGame();
-        returning = true;
-        Debug.Log(disconnectedAt == null ? "대기방으로 돌아갑니다." : "연결이 끊겨 돌아갑니다.");
+        Debug.Log(returnState.IsDisconnected ? "연결이 끊겨 돌아갑니다." : "대기방으로 돌아갑니다.");
         return true;
     }
 

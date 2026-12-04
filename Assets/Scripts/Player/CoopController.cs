@@ -53,22 +53,23 @@ public class CoopController : MonoBehaviour
     private CoopInputTimeline timeline;
     private Vector3 player1StartPosition;
     private Vector3 player2StartPosition;
-    private int player1StartLane;
-    private int player2StartLane;
 
     private OnlineRole role = OnlineRole.Local;
-    private InGameNetwork network;
+    // 지금 시각. 로컬은 프레임 시각이고, 온라인은 InGameNetwork가 공통 시간(호스트 시계)을 넘긴다.
+    private Func<double> clock = () => Time.time;
     private double? attemptStartTime;
 
-    // 호스트: 마지막으로 알린 판정 결과. 게스트: 호스트에게 받은 판정 결과.
-    private LaneSnapshot publishedLanes;
-    private LaneSnapshot hostLanes;
+    // 화면에 보여 줄 레일·합체 상태. 로컬·호스트는 판정할 때마다 CoopLanes에서 맞추고, 게스트는 호스트에게 받은 값이다.
+    private LaneSnapshot shownLanes;
 
     /// <summary>입력을 판정한 시각마다 이동·분리 결과를 알린다. 로컬은 키보드가 있으면 프레임마다 한 번이다 (암살 판정, D-015). 게스트는 판정하지 않는다.</summary>
     public event Action<CoopStepResult> Stepped;
 
-    /// <summary>호스트가 판정한 레일·합체 상태가 바뀌면 판정 시각과 함께 알린다 (게스트에 보냄, S-402).</summary>
+    /// <summary>판정한 레일·합체 상태가 바뀌면 판정 시각과 함께 알린다. 온라인 호스트는 이 값을 게스트에 보낸다 (S-402). 게스트는 판정하지 않는다.</summary>
     public event Action<double, LaneSnapshot> LanesJudged;
+
+    /// <summary>게스트: 자기(Player2) 입력을 누른 공통 시각, 이동, 분리와 함께 알린다. InGameNetwork가 호스트로 보낸다 (S-402).</summary>
+    public event Action<double, int, bool> OwnInputSubmitted;
 
     public float ForwardSpeed => forwardSpeed;
 
@@ -80,13 +81,16 @@ public class CoopController : MonoBehaviour
 
     public OnlineRole Role => role;
 
-    /// <summary>두 플레이어 설정이 맞아 시작할 수 있는지. 설정 오류로 Awake에서 꺼졌거나 아직 Awake 전이면 false다.</summary>
-    public bool IsReady => lanes != null;
+    /// <summary>
+    /// 로컬 플레이가 설정 오류로 시작하지 못해(또는 아직 Awake 전이라) 출발 시각을 줄 수 없는지. 장애물 스포너는 이때 프레임 시각으로 생성한다.
+    /// 온라인은 출발 시각을 받아야 시작하므로 false다.
+    /// </summary>
+    public bool HasLocalStartFailed => role == OnlineRole.Local && lanes == null;
 
     /// <summary>
     /// 지금 시각. 로컬은 프레임 시각(<see cref="Time.time"/>), 온라인은 공통 시간(호스트 시계)이다. 한 프레임 안에서는 같은 값이다.
     /// </summary>
-    public double ClockNow => role == OnlineRole.Local || network == null ? Time.time : network.Now;
+    public double ClockNow => clock();
 
     /// <summary>이번 시도의 출발 시각. 온라인에서 호스트가 정하기 전에는 null이고, 그동안 시작 위치에서 기다린다.</summary>
     public double? AttemptStartTime => attemptStartTime;
@@ -95,35 +99,23 @@ public class CoopController : MonoBehaviour
     public double PositionTime { get; private set; }
 
     /// <summary>합체가 확정되었는지. 합체 확인 중에는 false다 (D-018).</summary>
-    public bool IsMerged => lanes != null && (role == OnlineRole.Guest ? hostLanes.Merged : lanes.IsMerged);
+    public bool IsMerged => shownLanes.Merged;
 
     /// <summary>Player1의 현재 레일(1~3). 시작하지 못했으면 0이다 (S-801 자동 테스트 로그).</summary>
-    public int Player1Lane => lanes == null ? 0 : role == OnlineRole.Guest ? hostLanes.Player1Lane : lanes.Player1Lane;
+    public int Player1Lane => shownLanes.Player1Lane;
 
     /// <summary>Player2의 현재 레일(1~3). 시작하지 못했으면 0이다 (S-801 자동 테스트 로그).</summary>
-    public int Player2Lane => lanes == null ? 0 : role == OnlineRole.Guest ? hostLanes.Player2Lane : lanes.Player2Lane;
+    public int Player2Lane => shownLanes.Player2Lane;
 
     /// <summary>
     /// 두 플레이어가 같은 레일에 있으면 지금 분리할 때 각자 갈 레일(1~3)을 주고 true를 반환한다 (D-021 표시).
-    /// 설정 오류로 시작하지 못했거나 다른 레일에 있으면 false다. 게스트는 호스트가 보낸 값을 준다.
+    /// 다른 레일에 있으면 현재 레일을 주고 false다. 설정 오류로 시작하지 못했으면 0과 false다. 게스트는 호스트가 보낸 값을 준다.
     /// </summary>
     public bool TryGetSplitLanes(out int player1Lane, out int player2Lane)
     {
-        if (lanes == null)
-        {
-            player1Lane = 0;
-            player2Lane = 0;
-            return false;
-        }
-
-        if (role == OnlineRole.Guest)
-        {
-            player1Lane = hostLanes.SameLane ? hostLanes.Player1SplitLane : hostLanes.Player1Lane;
-            player2Lane = hostLanes.SameLane ? hostLanes.Player2SplitLane : hostLanes.Player2Lane;
-            return hostLanes.SameLane;
-        }
-
-        return lanes.TryGetSplitLanes(out player1Lane, out player2Lane);
+        player1Lane = shownLanes.SameLane ? shownLanes.Player1SplitLane : shownLanes.Player1Lane;
+        player2Lane = shownLanes.SameLane ? shownLanes.Player2SplitLane : shownLanes.Player2Lane;
+        return shownLanes.SameLane;
     }
 
     /// <summary>진행 거리(TravelledDistance)의 기준인 Player1 시작 Z.</summary>
@@ -147,8 +139,8 @@ public class CoopController : MonoBehaviour
             return;
         }
 
-        player1StartLane = RailLayout.LaneFromX(player1.position.x, centerLaneX, laneSpacing);
-        player2StartLane = RailLayout.LaneFromX(player2.position.x, centerLaneX, laneSpacing);
+        int player1StartLane = RailLayout.LaneFromX(player1.position.x, centerLaneX, laneSpacing);
+        int player2StartLane = RailLayout.LaneFromX(player2.position.x, centerLaneX, laneSpacing);
         if (player1StartLane == player2StartLane)
         {
             Debug.LogError("두 플레이어는 서로 다른 레일에서 시작해야 합니다.", this);
@@ -158,8 +150,7 @@ public class CoopController : MonoBehaviour
 
         lanes = new CoopLanes(player1StartLane, player2StartLane);
         timeline = new CoopInputTimeline(lanes);
-        hostLanes = LaneSnapshot.AtStart(player1StartLane, player2StartLane);
-        publishedLanes = LaneSnapshot.From(lanes);
+        shownLanes = LaneSnapshot.From(lanes);
         AlignPlayers();
         player1StartPosition = player1.position;
         player2StartPosition = player2.position;
@@ -183,12 +174,13 @@ public class CoopController : MonoBehaviour
 
     /// <summary>
     /// 온라인 인게임으로 전환한다 (S-402). 첫 Update 전에 불러, 호스트가 출발 시각을 정할 때까지 시작 위치에서 기다린다.
+    /// commonClock은 공통 시간(호스트 시계)이다. 주지 않으면 프레임 시각을 그대로 쓴다(테스트).
     /// 이 컴포넌트의 Awake보다 먼저 불려도 된다.
     /// </summary>
-    public void AttachNetwork(InGameNetwork inGameNetwork, OnlineRole onlineRole)
+    public void AttachNetwork(OnlineRole onlineRole, Func<double> commonClock = null)
     {
-        network = inGameNetwork;
         role = onlineRole;
+        if (commonClock != null) clock = commonClock;
         if (role != OnlineRole.Local) attemptStartTime = null;
     }
 
@@ -204,15 +196,14 @@ public class CoopController : MonoBehaviour
         player2.position = player2StartPosition;
         timeline.Clear();
         lanes.ResetToStart();
-        hostLanes = LaneSnapshot.AtStart(player1StartLane, player2StartLane);
 
         // 시작 상태는 출발 메시지로 맞추므로 따로 알리지 않는다. 이후 바뀐 판정만 출발 메시지 뒤에 보낸다.
-        publishedLanes = LaneSnapshot.From(lanes);
+        shownLanes = LaneSnapshot.From(lanes);
         attemptStartTime = role == OnlineRole.Local ? ClockNow : (double?)null;
         PositionTime = ClockNow;
     }
 
-    /// <summary>온라인 시도를 startTime에 출발하도록 시작 상태로 되돌리고 켠다 (S-402, D-024).</summary>
+    /// <summary>시도를 startTime에 출발하도록 시작 상태로 되돌리고 켠다. 로컬 재시도는 지금 시각, 온라인은 호스트가 정한 출발 시각이다 (S-402, D-024).</summary>
     public void BeginAttempt(double startTime)
     {
         if (lanes == null) return;
@@ -244,7 +235,7 @@ public class CoopController : MonoBehaviour
 
         if (role == OnlineRole.Guest)
         {
-            if (network != null) network.SendGuestInput(pressedTime, move, split);
+            OwnInputSubmitted?.Invoke(pressedTime, move, split);
             return;
         }
 
@@ -275,7 +266,7 @@ public class CoopController : MonoBehaviour
     {
         if (lanes == null || role != OnlineRole.Guest) return;
 
-        hostLanes = snapshot;
+        shownLanes = snapshot;
         AlignPlayers();
     }
 
@@ -305,11 +296,15 @@ public class CoopController : MonoBehaviour
 
         // 입력이 없는 프레임에도 판정해야 확인 시간이 지난 합체를 확정한다.
         IReadOnlyList<TimedCoopStep> steps = timeline.Advance((float)now, moveCooldownSeconds, mergeConfirmSeconds);
+        LaneSnapshot judged = LaneSnapshot.From(lanes);
+        bool changed = !judged.Equals(shownLanes);
+        shownLanes = judged;
 
         AlignPlayers();
         for (int i = 0; i < steps.Count; i++) Stepped?.Invoke(steps[i].Result);
 
-        if (role == OnlineRole.Host) PublishLanesIfChanged(steps, now);
+        // 입력을 판정했으면 마지막 판정 시각, 합체 확정만 있으면 지금 시각과 함께 알린다.
+        if (changed) LanesJudged?.Invoke(steps.Count > 0 ? steps[steps.Count - 1].Time : now, judged);
     }
 
     /// <summary>한 기기에서 두 플레이어 키를 함께 읽는다. 이번 프레임에 누른 입력은 프레임 시각에 누른 것으로 본다.</summary>
@@ -335,16 +330,6 @@ public class CoopController : MonoBehaviour
     private void ReceiveLocalInput(CoopInput input)
     {
         timeline.Receive(input, Time.time, Time.time, LOCAL_TRANSMISSION_MARGIN_SECONDS, lateInputLimitSeconds);
-    }
-
-    /// <summary>호스트: 판정한 레일·합체 상태가 바뀌었으면 알린다. 입력을 판정했으면 마지막 판정 시각, 합체 확정만 있으면 지금 시각이다.</summary>
-    private void PublishLanesIfChanged(IReadOnlyList<TimedCoopStep> steps, double now)
-    {
-        LaneSnapshot current = LaneSnapshot.From(lanes);
-        if (current.Equals(publishedLanes)) return;
-
-        publishedLanes = current;
-        LanesJudged?.Invoke(steps.Count > 0 ? steps[steps.Count - 1].Time : now, current);
     }
 
     private static int ReadMove(Keyboard keyboard, Key leftKey, Key rightKey)

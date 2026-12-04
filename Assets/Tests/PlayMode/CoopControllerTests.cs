@@ -157,7 +157,7 @@ public class CoopControllerTests
         // S-402: 온라인은 호스트가 정한 출발 시각까지 시작 위치에서 기다리고, 출발 전 입력은 버린다.
         CoopController controller = CreateController(-4f, 4f, out Transform player1, out _);
         controller.gameObject.SetActive(true);
-        controller.AttachNetwork(null, OnlineRole.Host);
+        controller.AttachNetwork(OnlineRole.Host);
         yield return null;
         yield return null;
         Assert.AreEqual(0f, player1.position.z, "출발 시각을 받기 전에는 전진하지 않는다");
@@ -181,7 +181,7 @@ public class CoopControllerTests
     {
         // 씬 오브젝트의 Awake 순서는 정해져 있지 않다. InGameNetwork가 먼저 전환해도 출발 시각을 기다린다 (S-402 리뷰).
         CoopController controller = CreateController(-4f, 4f, out Transform player1, out _);
-        controller.AttachNetwork(null, OnlineRole.Guest);
+        controller.AttachNetwork(OnlineRole.Guest);
         controller.gameObject.SetActive(true);
         yield return null;
         yield return null;
@@ -197,7 +197,7 @@ public class CoopControllerTests
         CoopController controller = CreateController(-4f, 4f, out _, out Transform player2);
         SetField(controller, "transmissionMarginSeconds", 0.2f);
         controller.gameObject.SetActive(true);
-        controller.AttachNetwork(null, OnlineRole.Host);
+        controller.AttachNetwork(OnlineRole.Host);
         // 아래 늦은 입력의 누른 시각도 출발 뒤가 되도록 출발 시각을 앞에 둔다.
         controller.BeginAttempt(Time.time - 5.0);
         var published = new List<(double Time, LaneSnapshot Lanes)>();
@@ -214,7 +214,7 @@ public class CoopControllerTests
         Assert.AreEqual(0f, player2.position.x, 0.0001f, "Player2가 3번에서 2번으로");
         Assert.AreEqual(1, published.Count);
         Assert.AreEqual((float)((float)pressed + 0.2f), (float)published[0].Time, "판정 시각 = 누른 시각 + 전송 여유");
-        Assert.AreEqual(LaneSnapshot.AtStart(1, 2), published[0].Lanes);
+        Assert.AreEqual(new LaneSnapshot(1, 2, false, false, 0, 0), published[0].Lanes);
 
         // 한도(0.1초) 이상 늦게 도착한 입력은 버린다.
         Assert.AreEqual(GuestInputOutcome.Dropped, controller.ReceiveGuestInput(Time.time - 0.5, 1, false, out double lateDelay));
@@ -230,7 +230,7 @@ public class CoopControllerTests
         // S-402: 게스트는 판정하지 않고 호스트가 보낸 레일·합체 상태를 보여 주며, 게임 오버 때 호스트가 멈춘 시각의 위치로 맞춘다.
         CoopController controller = CreateController(-4f, 4f, out Transform player1, out Transform player2);
         controller.gameObject.SetActive(true);
-        controller.AttachNetwork(null, OnlineRole.Guest);
+        controller.AttachNetwork(OnlineRole.Guest);
         double start = Time.time;
         controller.BeginAttempt(start);
         yield return null;
