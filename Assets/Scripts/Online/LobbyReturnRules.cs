@@ -12,13 +12,4 @@ public static class LobbyReturnRules
     {
         return !isListening || isServer && connectedClientCount < 2;
     }
-
-    /// <summary>
-    /// 로비 화면을 다시 열 때 대기방을 열지(true) 방 만들기 화면을 열지(false). Steam 로비에 있고 NGO가 호스트로 실행 중이거나
-    /// 호스트에 연결된 게스트면 대기방이다. 로비에 들어갔지만 아직 NGO 연결을 기다리는 게스트는 연결되면 대기방이 열린다.
-    /// </summary>
-    public static bool ShowsWaitingRoom(bool inLobby, bool isServer, bool isConnectedClient)
-    {
-        return inLobby && (isServer || isConnectedClient);
-    }
 }

@@ -107,6 +107,17 @@ public class LobbySceneSetupTests
     }
 
     [Test]
+    public void LobbyCanvas_HasFriendInvitePopup()
+    {
+        // Steam 오버레이가 꺼져 있으면 SteamLobby가 알리고, 캔버스가 게임 안 친구 목록 팝업을 연다.
+        var canvas = new SerializedObject(FindInScene<UI_LobbyCanvas>().Single());
+
+        var popup = canvas.FindProperty("friendInvitePopup").objectReferenceValue as UI_Popup;
+        Assert.IsNotNull(popup, "friendInvitePopup");
+        Assert.IsNotNull(popup.GetComponent<UI_Popup_FriendInvite>(), "UI_Popup_FriendInvite");
+    }
+
+    [Test]
     public void LobbyCanvas_HasStartButtonInWaitingRoom()
     {
         // S-701: 호스트에게만 보이도록 UI_LobbyCanvas가 켜고 끄는 시작 버튼은 대기방 안에서 StartGame을 부른다.

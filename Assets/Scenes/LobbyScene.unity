@@ -382,6 +382,7 @@ MonoBehaviour:
   startButton: {fileID: 1267481477}
   statusText: {fileID: 1938659095}
   errorPopup: {fileID: 6266859405893522459, guid: d753f36376c72af4494cb74e653dcdb6, type: 3}
+  friendInvitePopup: {fileID: 4943901066891555717, guid: fd27bf60b407e0c40b0607c4ed212658, type: 3}
 --- !u!1 &136522417
 GameObject:
   m_ObjectHideFlags: 0
@@ -2602,7 +2603,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 808df28f2521d574db190c809d0a244c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SteamLobby
-  friendInvitePopup: {fileID: 4943901066891555717, guid: fd27bf60b407e0c40b0607c4ed212658, type: 3}
 --- !u!4 &1465492673
 Transform:
   m_ObjectHideFlags: 0
