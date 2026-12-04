@@ -27,10 +27,10 @@ public class CoopInputTimeline
     }
 
     /// <summary>
-    /// arrivalTime에 도착한 입력을 받는다. 반영할 입력이면 true, 한도 이상 늦어 버렸으면 false를 반환한다.
+    /// arrivalTime에 도착한 입력을 받고, 반영 예정 시각까지 도착했는지(제때), 한도 미만으로 늦었는지(늦음), 한도 이상 늦어 버렸는지(버림)를 돌려준다.
     /// 호스트 자신의 입력은 누른 순간 도착한 것으로 넘긴다. 알 수 없는 플레이어 번호와 이미 판정한 시각보다 앞선 도착 시각은 예외다.
     /// </summary>
-    public bool Receive(CoopInput input, float pressedTime, float arrivalTime, float transmissionMarginSeconds, float lateInputLimitSeconds)
+    public InputArrival Receive(CoopInput input, float pressedTime, float arrivalTime, float transmissionMarginSeconds, float lateInputLimitSeconds)
     {
         // 판정 중에 예외가 나면 앞서 판정한 입력이 목록에 남아 다시 판정되므로, 잘못된 입력은 받을 때 거부한다.
         if (input.Player != 0 && input.Player != 1)
@@ -42,17 +42,18 @@ public class CoopInputTimeline
 
         // float로 맞춰 두어야 같은 시각에 누른 입력의 반영 예정 시각이 정확히 같아 한 번에 판정된다.
         float dueTime = (float)(pressedTime + transmissionMarginSeconds);
-        float judgeTime = dueTime;
         if (arrivalTime > dueTime)
         {
             // 늦게 도착한 만큼이 추가 지연이다. 정확히 한도만큼 늦어도 버린다.
             // 한도 시각도 float로 맞춰, 반영 예정 시각 + 한도에 도착한 입력이 반올림에 따라 갈리지 않게 한다.
-            if (arrivalTime >= (float)(dueTime + lateInputLimitSeconds)) return false;
-            judgeTime = arrivalTime;
+            if (arrivalTime >= (float)(dueTime + lateInputLimitSeconds)) return InputArrival.Dropped;
+
+            Schedule(arrivalTime, input);
+            return InputArrival.Late;
         }
 
-        Schedule(judgeTime, input);
-        return true;
+        Schedule(dueTime, input);
+        return InputArrival.OnTime;
     }
 
     /// <summary>
@@ -133,6 +134,19 @@ public class CoopInputTimeline
             Input = input;
         }
     }
+}
+
+/// <summary><see cref="CoopInputTimeline.Receive"/>가 정한 입력의 도착 결과 (D-018, D-024).</summary>
+public enum InputArrival
+{
+    /// <summary>반영 예정 시각(누른 시각 + 전송 여유)까지 도착해 그 시각에 판정한다.</summary>
+    OnTime,
+
+    /// <summary>늦게 도착했지만 한도 미만이라 도착한 순간에 판정한다.</summary>
+    Late,
+
+    /// <summary>한도 이상 늦어 버렸다.</summary>
+    Dropped
 }
 
 /// <summary><see cref="CoopInputTimeline.Advance"/>에서 입력을 판정한 시각과 그 결과.</summary>

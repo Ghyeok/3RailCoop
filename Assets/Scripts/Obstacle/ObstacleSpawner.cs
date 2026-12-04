@@ -104,8 +104,9 @@ public class ObstacleSpawner : MonoBehaviour
             return;
         }
 
-        // 로컬인데 출발 시각이 없으면 스테이지 시계가 설정 오류로 시작하지 못한 것이다. 시계 없이 프레임 시각으로 생성한다.
-        if (stageClock != null && stageClock.Role == OnlineRole.Local && stageClock.AttemptStartTime == null)
+        // 로컬에서 스테이지 시계가 설정 오류로 시작하지 못했으면 시계 없이 프레임 시각으로 생성한다.
+        // 온라인은 출발 시각을 받아야 생성하므로 시계가 실패하면 생성하지 않는다.
+        if (stageClock != null && stageClock.Role == OnlineRole.Local && !stageClock.IsReady)
         {
             Debug.LogError("스테이지 시계(CoopController)가 시작하지 못해 프레임 시각으로 장애물을 생성합니다.", this);
             stageClock = null;
@@ -203,7 +204,7 @@ public class ObstacleSpawner : MonoBehaviour
         if (!TryGetAttemptClock(out double now, out double start)) return;
 
         while (nextCycleIndex < attemptCycles.Count
-               && now >= OnlineStageRules.CycleSpawnTime(start, nextCycleIndex, cycleIntervalSeconds))
+               && now >= StageTiming.CycleSpawnTime(start, nextCycleIndex, cycleIntervalSeconds))
         {
             float spawnZ = GetCycleSpawnZ(nextCycleIndex);
             if (SpawnCycle(attemptCycles[nextCycleIndex], spawnZ)) LastObstacleZ = spawnZ;
@@ -244,7 +245,7 @@ public class ObstacleSpawner : MonoBehaviour
     {
         if (stageClock == null) return forwardReference.position.z + spawnDistance;
 
-        return OnlineStageRules.CycleSpawnZ(referenceStartZ, cycleIndex, cycleIntervalSeconds, stageClock.ForwardSpeed, spawnDistance);
+        return StageTiming.CycleSpawnZ(referenceStartZ, cycleIndex, cycleIntervalSeconds, stageClock.ForwardSpeed, spawnDistance);
     }
 
     private static int NewRandomSeed()
@@ -362,7 +363,7 @@ public class ObstacleSpawner : MonoBehaviour
         ObstacleCycle.TryGetLanes(cycle, lanesBuffer);
         foreach (int lane in lanesBuffer)
         {
-            float spawnX = ObstacleCycle.GetLaneX(lane, centerLaneX, laneSpacing);
+            float spawnX = RailLayout.LaneX(lane, centerLaneX, laneSpacing);
             SpawnObstacle(spawnX, spawnY, spawnZ);
         }
 

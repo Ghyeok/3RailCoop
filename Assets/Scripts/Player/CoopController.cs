@@ -80,6 +80,9 @@ public class CoopController : MonoBehaviour
 
     public OnlineRole Role => role;
 
+    /// <summary>두 플레이어 설정이 맞아 시작할 수 있는지. 설정 오류로 Awake에서 꺼졌거나 아직 Awake 전이면 false다.</summary>
+    public bool IsReady => lanes != null;
+
     /// <summary>
     /// 지금 시각. 로컬은 프레임 시각(<see cref="Time.time"/>), 온라인은 공통 시간(호스트 시계)이다. 한 프레임 안에서는 같은 값이다.
     /// </summary>
@@ -132,7 +135,7 @@ public class CoopController : MonoBehaviour
     /// <summary>이번 시도의 출발 시각부터 time까지 전진한 거리.</summary>
     public float DistanceAt(double time)
     {
-        return OnlineStageRules.DistanceAt(time, attemptStartTime, forwardSpeed);
+        return StageTiming.DistanceAt(time, attemptStartTime, forwardSpeed);
     }
 
     private void Awake()
@@ -144,8 +147,8 @@ public class CoopController : MonoBehaviour
             return;
         }
 
-        player1StartLane = LaneFromX(player1.position.x);
-        player2StartLane = LaneFromX(player2.position.x);
+        player1StartLane = RailLayout.LaneFromX(player1.position.x, centerLaneX, laneSpacing);
+        player2StartLane = RailLayout.LaneFromX(player2.position.x, centerLaneX, laneSpacing);
         if (player1StartLane == player2StartLane)
         {
             Debug.LogError("두 플레이어는 서로 다른 레일에서 시작해야 합니다.", this);
@@ -236,7 +239,7 @@ public class CoopController : MonoBehaviour
     public void SubmitOwnInput(int move, bool split, double pressedTime)
     {
         if (lanes == null || !isActiveAndEnabled || role == OnlineRole.Local) return;
-        if (!OnlineStageRules.AcceptsInput(pressedTime, attemptStartTime)) return;
+        if (!StageTiming.AcceptsInput(pressedTime, attemptStartTime)) return;
         if (move == 0 && !split) return;
 
         if (role == OnlineRole.Guest)
@@ -246,7 +249,7 @@ public class CoopController : MonoBehaviour
         }
 
         double now = ClockNow;
-        timeline.Receive(new CoopInput(PLAYER1, move, split), (float)Math.Min(pressedTime, now), (float)now,
+        timeline.Receive(new CoopInput(PLAYER1, move, split), (float)OnlineInputRules.ClampPressedTime(pressedTime, now), (float)now,
             transmissionMarginSeconds, lateInputLimitSeconds);
     }
 
@@ -257,14 +260,14 @@ public class CoopController : MonoBehaviour
     public GuestInputOutcome ReceiveGuestInput(double pressedTime, int move, bool split, out double extraDelay)
     {
         double arrival = ClockNow;
-        double pressed = OnlineStageRules.ClampPressedTime(pressedTime, arrival);
-        extraDelay = OnlineStageRules.ExtraDelay(pressed, arrival, transmissionMarginSeconds);
-        if (lanes == null || !isActiveAndEnabled || role != OnlineRole.Host || !OnlineStageRules.AcceptsInput(pressed, attemptStartTime))
+        double pressed = OnlineInputRules.ClampPressedTime(pressedTime, arrival);
+        extraDelay = OnlineInputRules.ExtraDelay(pressed, arrival, transmissionMarginSeconds);
+        if (lanes == null || !isActiveAndEnabled || role != OnlineRole.Host || !StageTiming.AcceptsInput(pressed, attemptStartTime))
             return GuestInputOutcome.Ignored;
 
-        bool accepted = timeline.Receive(new CoopInput(PLAYER2, Math.Sign(move), split), (float)pressed, (float)arrival,
+        InputArrival result = timeline.Receive(new CoopInput(PLAYER2, Math.Sign(move), split), (float)pressed, (float)arrival,
             transmissionMarginSeconds, lateInputLimitSeconds);
-        return OnlineStageRules.ClassifyGuestInput(accepted, (float)pressed, (float)arrival, transmissionMarginSeconds);
+        return OnlineInputRules.ToOutcome(result);
     }
 
     /// <summary>게스트: 호스트가 판정한 레일·합체 상태를 받은 대로 보여 준다 (S-402).</summary>
@@ -352,14 +355,6 @@ public class CoopController : MonoBehaviour
         return left ? -1 : 1;
     }
 
-    private int LaneFromX(float x)
-    {
-        // SetLaneX와 같은 변환(ObstacleCycle.GetLaneX)을 거꾸로 적용하고, 레일 밖 위치는 가장 가까운 끝 레일로 본다.
-        float leftLaneX = ObstacleCycle.GetLaneX(CoopLanes.LEFT_LANE, centerLaneX, laneSpacing);
-        int lane = Mathf.RoundToInt((x - leftLaneX) / laneSpacing) + CoopLanes.LEFT_LANE;
-        return Mathf.Clamp(lane, CoopLanes.LEFT_LANE, CoopLanes.RIGHT_LANE);
-    }
-
     /// <summary>출발 시각부터 time까지 전진한 위치에 두 플레이어를 둔다.</summary>
     private void SetForwardPosition(double time)
     {
@@ -385,7 +380,7 @@ public class CoopController : MonoBehaviour
     private void SetLaneX(Transform player, int lane)
     {
         Vector3 position = player.position;
-        position.x = ObstacleCycle.GetLaneX(lane, centerLaneX, laneSpacing);
+        position.x = RailLayout.LaneX(lane, centerLaneX, laneSpacing);
         player.position = position;
     }
 }

@@ -153,6 +153,17 @@ public class InGameSceneSetupTests
         Assert.AreSame(FindInScene<CoopController>().Single(), GetField<CoopController>(spawner, "stageClock"));
     }
 
+    [TestCase("centerLaneX")]
+    [TestCase("laneSpacing")]
+    public void Spawner_UsesSameRailGeometryAsCoopController(string field)
+    {
+        // 레일 위치는 두 컴포넌트에 따로 저장된다. 다르면 장애물과 플레이어가 서로 다른 X에 선다.
+        ObstacleSpawner spawner = FindInScene<ObstacleSpawner>().Single();
+        CoopController coop = FindInScene<CoopController>().Single();
+
+        Assert.AreEqual(GetField<float>(coop, field), GetField<float>(spawner, field));
+    }
+
     /// <summary>URP Lit의 기본 색(_BaseMap × _BaseColor)을 uv에서 읽는다. 텍스처는 가져오기 설정과 관계없이 원본 파일에서 읽는다.</summary>
     private static Color SampleBaseColor(Material material, Vector2 uv)
     {

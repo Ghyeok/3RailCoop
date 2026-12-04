@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using Steamworks;
@@ -64,7 +63,7 @@ public class AutoTestRunner : MonoBehaviour
     {
         var parsed = AutoTestArgs.Parse(Environment.GetCommandLineArgs(), Debug.isDebugBuild);
         foreach (string warning in parsed.Warnings)
-            Debug.LogWarning(AutoTestLog.Line("WARN", warning));
+            Debug.LogWarning(AutoTestLog.Line(AutoTestLog.WARN, warning));
 
         if (!parsed.Enabled)
             return;
@@ -97,8 +96,7 @@ public class AutoTestRunner : MonoBehaviour
         var coop = FindFirstObjectByType<CoopController>();
         if (coop != null)
         {
-            Log(AutoTestLog.STATE,
-                $"ingame scene={scene.name} p1Lane={coop.Player1Lane} p2Lane={coop.Player2Lane} merged={coop.IsMerged.ToString().ToLowerInvariant()}");
+            Log(AutoTestLog.STATE, AutoTestStateLine.InGame(scene.name, coop.Player1Lane, coop.Player2Lane, coop.IsMerged));
         }
 
         inGameNetwork = FindFirstObjectByType<InGameNetwork>();
@@ -108,7 +106,7 @@ public class AutoTestRunner : MonoBehaviour
 
     private IEnumerator Start()
     {
-        Log("START", $"role={args.Role.ToString().ToLowerInvariant()} scenario={args.Scenario}");
+        Log(AutoTestLog.START, $"role={args.Role.ToString().ToLowerInvariant()} scenario={args.Scenario}");
         if (!TryLoadScenario(out scenario, out string error))
         {
             Finish(false, $"scenario {error}");
@@ -117,7 +115,7 @@ public class AutoTestRunner : MonoBehaviour
 
         // 시도마다 넣을 입력 수(시도를 지정한 입력이 있으면 시도마다 다르다, S-601).
         string inputCounts = string.Join(",", Enumerable.Range(1, scenario.Attempts).Select(n => scenario.InputsFor(args.Role, n).Count));
-        Log("STEP", $"scenario {scenario.Name} inputs={inputCounts} attempts={scenario.Attempts} rounds={scenario.Rounds}");
+        Log(AutoTestLog.STEP, $"scenario {scenario.Name} inputs={inputCounts} attempts={scenario.Attempts} rounds={scenario.Rounds}");
         yield return args.Role == AutoTestRole.Host ? RunHost() : RunGuest();
     }
 
@@ -268,7 +266,7 @@ public class AutoTestRunner : MonoBehaviour
         });
         if (finished) yield break;
 
-        Log(AutoTestLog.STATE, $"room n={round} members={LobbyMemberCount()} ownReady=false");
+        Log(AutoTestLog.STATE, AutoTestStateLine.Room(round, LobbyMemberCount()));
     }
 
     private static bool IsWaitingRoomOpen()
@@ -300,7 +298,7 @@ public class AutoTestRunner : MonoBehaviour
         }
 
         string screen = canvas == null ? "timeout" : canvas.IsWaitingRoomOpen ? "room" : "menu";
-        Log("STEP", $"returned screen={screen} inLobby={steamLobby.IsInLobby.ToString().ToLowerInvariant()} players={LobbyPlayers().Count}");
+        Log(AutoTestLog.STEP, $"returned screen={screen} inLobby={steamLobby.IsInLobby.ToString().ToLowerInvariant()} players={LobbyPlayers().Count}");
     }
 
     private IEnumerator PrepareSteamAndPeer()
@@ -345,7 +343,7 @@ public class AutoTestRunner : MonoBehaviour
         });
         if (finished) yield break;
 
-        Log(AutoTestLog.STATE, $"ready count={LobbyPlayers().Count}");
+        Log(AutoTestLog.STATE, AutoTestStateLine.Ready(LobbyPlayers().Count));
     }
 
     /// <summary>
@@ -428,24 +426,22 @@ public class AutoTestRunner : MonoBehaviour
     private void OnAttemptStarted(int attempt, double startTime, int seed, ObstacleSpawner.PatternOrder patternOrder)
     {
         attemptStartTimes[attempt] = startTime;
-        Log(AutoTestLog.STATE, $"attempt n={attempt} seed={seed} order={patternOrder.ToString().ToLowerInvariant()}");
+        Log(AutoTestLog.STATE, AutoTestStateLine.Attempt(attempt, seed, patternOrder));
     }
 
     private void OnLanesSynced(int attempt, double time, LaneSnapshot lanes)
     {
-        string split = lanes.SameLane ? $"{lanes.Player1SplitLane},{lanes.Player2SplitLane}" : "-";
-        Log(AutoTestLog.STATE,
-            $"lanes n={attempt} t={RelativeTime(attempt, time)} p1={lanes.Player1Lane} p2={lanes.Player2Lane} merged={lanes.Merged.ToString().ToLowerInvariant()} split={split}");
+        Log(AutoTestLog.STATE, AutoTestStateLine.Lanes(attempt, RelativeTime(attempt, time), lanes));
     }
 
     private void OnStageSynced(int attempt, StageSyncKind kind, double time)
     {
-        Log(AutoTestLog.STATE, $"stage n={attempt} {kind.ToString().ToLowerInvariant()} t={RelativeTime(attempt, time)}");
+        Log(AutoTestLog.STATE, AutoTestStateLine.Stage(attempt, kind, RelativeTime(attempt, time)));
     }
 
     private void OnRecordSynced(int attempt, KillDeathSnapshot record)
     {
-        Log(AutoTestLog.STATE, $"record n={attempt} {record}");
+        Log(AutoTestLog.STATE, AutoTestStateLine.Record(attempt, record));
     }
 
     private void OnInGameDisconnected()
@@ -455,9 +451,7 @@ public class AutoTestRunner : MonoBehaviour
 
     private string RelativeTime(int attempt, double time)
     {
-        return attemptStartTimes.TryGetValue(attempt, out double start)
-            ? (time - start).ToString("0.000", CultureInfo.InvariantCulture)
-            : "?";
+        return AutoTestStateLine.Seconds(attemptStartTimes.TryGetValue(attempt, out double start) ? start : (double?)null, time);
     }
 
     /// <summary>
@@ -467,7 +461,7 @@ public class AutoTestRunner : MonoBehaviour
     private IEnumerator Wait(string step, double timeoutSeconds, Func<bool> done, Func<string> timeoutReason = null)
     {
         timer.Begin(step, Now, timeoutSeconds);
-        Log("STEP", step);
+        Log(AutoTestLog.STEP, step);
         while (!finished && !done())
         {
             if (lobbyFailure.HasValue)
@@ -577,7 +571,7 @@ public class AutoTestRunner : MonoBehaviour
 
     private void LogLobbyState()
     {
-        Log(AutoTestLog.STATE, $"lobby id={steamLobby.CurrentLobbyId.m_SteamID} members={LobbyMemberCount()}");
+        Log(AutoTestLog.STATE, AutoTestStateLine.Lobby(steamLobby.CurrentLobbyId.m_SteamID, LobbyMemberCount()));
     }
 
     private void OnLobbyFailed(LobbyFailure failure)
@@ -600,7 +594,7 @@ public class AutoTestRunner : MonoBehaviour
             return;
 
         finished = true;
-        Log("DONE", passed ? "PASS" : $"FAIL {reason}");
+        Log(AutoTestLog.DONE, AutoTestLog.DoneDetail(passed, reason));
         if (quit)
             StartCoroutine(QuitAfterDelay());
     }
