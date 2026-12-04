@@ -176,12 +176,12 @@ public class StageControllerTests
         Assert.AreEqual(0, stage.Record.GetDeaths(0), "판정 뒤 충돌은 사망이 아니다");
         Assert.IsTrue(coop.enabled, "판정 뒤에도 이동·분리 입력을 받는다");
         Assert.That(player1.position.z, Is.GreaterThan(judgedZ), "판정 뒤에도 전진한다");
-        Assert.IsFalse(spawner.HasDespawnedLastObstacle, "마지막 장애물이 아직 남아 있다");
+        Assert.IsTrue(HoldsClearScreen(spawner), "마지막 장애물이 아직 남아 있다");
 
         yield return WaitUntilOrTimeout(() => stage.State == StageState.Cleared, 5f);
 
         Assert.AreEqual(StageState.Cleared, stage.State);
-        Assert.IsTrue(spawner.HasDespawnedLastObstacle, "마지막 장애물 사이클이 지워진 뒤 띄운다");
+        Assert.IsFalse(HoldsClearScreen(spawner), "마지막 장애물 사이클이 지워진 뒤 띄운다");
         Assert.IsFalse(coop.enabled, "클리어 화면에서는 전진·입력을 멈춘다");
         Assert.AreEqual(1f, stage.ProgressValue);
         float stoppedZ = player1.position.z;
@@ -239,7 +239,7 @@ public class StageControllerTests
 
         yield return WaitUntilOrTimeout(() => stage.State != StageState.Playing, 5f);
         Assert.AreEqual(StageState.Clearing, stage.State);
-        Assert.IsFalse(spawner.HasDespawnedLastObstacle);
+        Assert.IsTrue(HoldsClearScreen(spawner));
 
         LogAssert.Expect(LogType.Log, new Regex("연결이 끊긴 뒤 확정"));
         stage.OnPeerDisconnected();
@@ -746,6 +746,12 @@ public class StageControllerTests
 
         created.AddRange(new Object[] { prefab, pattern, spawnerObject });
         return spawner;
+    }
+
+    /// <summary>마지막 장애물 사이클의 장애물이 남아 클리어 화면을 미루는지 (D-017). 거리 인자는 이 판정과 관계없다.</summary>
+    private static bool HoldsClearScreen(ObstacleSpawner spawner)
+    {
+        return spawner.GetClearPoint(0f, 0f, 0f, 0f).HoldsClearScreen;
     }
 
     private static void SetSpawnerField(ObstacleSpawner spawner, string name, object value)

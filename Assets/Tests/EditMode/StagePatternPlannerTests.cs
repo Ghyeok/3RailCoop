@@ -130,9 +130,42 @@ public class StagePatternPlannerTests
 
         StagePatternPlanner.Plan plan = Create(5, Shares((1, 100f)), pool, new Random(7));
 
-        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, plan.UnusablePoolIndices);
+        CollectionAssert.AreEqual(new[] { 0, 1, 2 }, plan.UnusablePool.Select(issue => issue.Index));
+        CollectionAssert.AreEqual(
+            new[] { PatternProblem.MissingReference, PatternProblem.InvalidCycle, PatternProblem.NoObstacle },
+            plan.UnusablePool.Select(issue => issue.Problem));
+        Assert.AreEqual(123, plan.UnusablePool[1].InvalidCycle, "처음 걸린 사이클");
+        Assert.That(plan.UnusablePool.Select(issue => issue.Replacement), Is.All.EqualTo(ObstaclePatternResolver.NO_REPLACEMENT));
         Assert.That(plan.PatternIndices, Is.All.EqualTo(3));
         Assert.AreEqual(5, plan.PatternIndices.Count);
+    }
+
+    [Test]
+    public void Create_Cycles_PutEmptyCyclesBeforeEachPattern()
+    {
+        // D-012: 시작과 패턴 사이(패턴마다 앞)에 빈 사이클을 넣는다. 섞은 순서대로 패턴 사이클을 이어 붙인다.
+        IReadOnlyList<int> twoCycles = new[] { 12, 3 };
+        var pool = Pool((Lane1, 1), (twoCycles, 1));
+
+        StagePatternPlanner.Plan plan = StagePatternPlanner.Create(3, Shares((1, 100f)), pool, 2, new Random(21).Next);
+
+        var expected = new List<int>();
+        foreach (int index in plan.PatternIndices)
+        {
+            expected.AddRange(new[] { 0, 0 });
+            expected.AddRange(pool[index].Cycles);
+        }
+
+        Assert.AreEqual(3, plan.PatternIndices.Count);
+        CollectionAssert.AreEqual(expected, plan.Cycles);
+    }
+
+    [Test]
+    public void Create_NoAllowedDifficulty_HasNoCycles()
+    {
+        StagePatternPlanner.Plan plan = StagePatternPlanner.Create(3, Shares((1, 0f)), Pool((Lane1, 1)), 3, new Random(22).Next);
+
+        CollectionAssert.IsEmpty(plan.Cycles);
     }
 
     [Test]
@@ -211,12 +244,6 @@ public class StagePatternPlannerTests
     }
 
     [Test]
-    public void GetClearDistance_IsLastObstacleOffsetPlusMargin()
-    {
-        Assert.AreEqual(152f, StagePatternPlanner.GetClearDistance(10f, 160f, 2f), 0.001f);
-    }
-
-    [Test]
     public void Create_ZeroPercentDifficultyWithoutPatterns_NotReported()
     {
         var pool = Pool((Lane1, 1));
@@ -244,7 +271,7 @@ public class StagePatternPlannerTests
         List<(IReadOnlyList<int> Cycles, int Difficulty)> pool,
         Random random)
     {
-        return StagePatternPlanner.Create(count, shares, pool, random.Next);
+        return StagePatternPlanner.Create(count, shares, pool, 0, random.Next);
     }
 
     private static List<(int Difficulty, float Percent)> Shares(params (int Difficulty, float Percent)[] shares)

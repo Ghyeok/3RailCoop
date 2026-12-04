@@ -51,6 +51,9 @@ public class StageController : MonoBehaviour
     // 호스트가 대기방 복귀를 고른 뒤에는 씬이 내려갈 때까지 재시도·복귀 키를 받지 않는다 (S-702).
     private bool returnToRoomRequested;
 
+    // 상단 UI에 마지막으로 그린 사망·암살 횟수. 바뀔 때만 기록 문자열을 다시 만든다.
+    private KillDeathSnapshot? shownRecord;
+
     public StageState State => run.State;
     public KillDeathRecord Record => record;
     public float ProgressValue => progress.Value;
@@ -82,9 +85,7 @@ public class StageController : MonoBehaviour
         if (playerHitboxes.Length == 0)
             Debug.LogError("플레이어 히트박스가 없어 충돌 게임 오버가 일어나지 않습니다.", this);
 
-        UpdateMessage();
-        UpdateRecordTexts();
-        UpdateProgressFill();
+        RefreshHud();
     }
 
     private void OnEnable()
@@ -110,7 +111,7 @@ public class StageController : MonoBehaviour
     {
         network = inGameNetwork;
         role = onlineRole;
-        UpdateMessage();
+        RefreshHud();
     }
 
     private void Update()
@@ -129,15 +130,15 @@ public class StageController : MonoBehaviour
             // 온라인은 호스트가 출발 시각을 정할 때까지 기다린다.
             if (coopController.AttemptStartTime == null) return;
 
-            float target = GetTargetDistance();
-            run.SetTargetDistance(target);
+            ClearPoint clearPoint = CurrentClearPoint();
+            run.SetTargetDistance(clearPoint.JudgeDistance);
 
             // 플레이어가 실제로 전진한 거리를 기준으로 진행한다.
             run.Advance(coopController.TravelledDistance - run.Distance);
 
             // 마지막 장애물을 생성하기 전까지 클리어 지점을 몰라 예상 클리어 거리로 진행 바를 채운다. 클리어를 확정하면 가득 찬다.
-            progress.Update(run.Distance, float.IsPositiveInfinity(target) ? GetEstimatedClearDistance() : target);
-            UpdateProgressFill();
+            progress.Update(run.Distance, clearPoint.ProgressDistance);
+            RefreshHud();
 
             if (run.State == StageState.Clearing)
             {
@@ -211,9 +212,7 @@ public class StageController : MonoBehaviour
         coopController.ResetToStart();
         coopController.enabled = true;
         if (obstacleSpawner != null) obstacleSpawner.Restart();
-        UpdateMessage();
-        UpdateRecordTexts();
-        UpdateProgressFill();
+        RefreshHud();
     }
 
     /// <summary>
@@ -240,9 +239,7 @@ public class StageController : MonoBehaviour
 
         coopController.BeginAttempt(startTime);
         if (obstacleSpawner != null) obstacleSpawner.Restart(seed, patternOrder);
-        UpdateMessage();
-        UpdateRecordTexts();
-        UpdateProgressFill();
+        RefreshHud();
     }
 
     /// <summary>
@@ -275,7 +272,7 @@ public class StageController : MonoBehaviour
         if (!enabled || connectionLost || role != OnlineRole.Guest || attempt != onlineAttemptCount) return false;
 
         record.Apply(snapshot);
-        UpdateRecordTexts();
+        RefreshHud();
         return true;
     }
 
@@ -302,7 +299,7 @@ public class StageController : MonoBehaviour
             if (obstacleSpawner != null) obstacleSpawner.StopSpawning();
         }
 
-        UpdateMessage();
+        RefreshHud();
     }
 
     /// <summary>게스트: 진행 바만 같은 거리로 채운다. 클리어·게임 오버는 호스트가 알린다.</summary>
@@ -311,23 +308,18 @@ public class StageController : MonoBehaviour
         if (run.State != StageState.Playing && run.State != StageState.Clearing) return;
         if (coopController.AttemptStartTime == null) return;
 
-        float target = GetTargetDistance();
-        progress.Update(coopController.TravelledDistance, float.IsPositiveInfinity(target) ? GetEstimatedClearDistance() : target);
-        UpdateProgressFill();
+        progress.Update(coopController.TravelledDistance, CurrentClearPoint().ProgressDistance);
+        RefreshHud();
     }
 
     /// <summary>
-    /// 두 모드 모두 마지막 장애물 사이클을 생성하면 그 직후를 클리어 지점으로 쓴다. 뒤따르는 빈 사이클은 기다리지 않는다 (D-012, D-017).
-    /// 스포너가 없거나 비활성이거나 장애물을 하나도 생성하지 않았으면(설정 오류) Inspector 목표 거리를 쓴다.
+    /// 이번 시도의 클리어 지점 (D-017, 규칙은 <see cref="ClearPoint"/>). 스포너가 없거나 비활성이면 Inspector 목표 거리를 쓴다.
     /// </summary>
-    private float GetTargetDistance()
+    private ClearPoint CurrentClearPoint()
     {
-        if (obstacleSpawner == null || !obstacleSpawner.isActiveAndEnabled) return targetDistance;
+        if (obstacleSpawner == null || !obstacleSpawner.isActiveAndEnabled) return ClearPoint.WithoutSpawner(targetDistance);
 
-        if (obstacleSpawner.HasSpawnedLastObstacle && obstacleSpawner.LastObstacleZ is float lastObstacleZ)
-            return StagePatternPlanner.GetClearDistance(coopController.StartZ, lastObstacleZ, clearMarginAfterLastObstacle);
-
-        return obstacleSpawner.HasFinishedSpawning ? targetDistance : float.PositiveInfinity;
+        return obstacleSpawner.GetClearPoint(coopController.StartZ, clearMarginAfterLastObstacle, targetDistance, coopController.ForwardSpeed);
     }
 
     /// <summary>
@@ -336,9 +328,7 @@ public class StageController : MonoBehaviour
     /// </summary>
     private void TryShowClear()
     {
-        bool waitsForLastObstacle = obstacleSpawner != null && obstacleSpawner.isActiveAndEnabled
-            && obstacleSpawner.HasSpawnedLastObstacle && !obstacleSpawner.HasDespawnedLastObstacle;
-        if (waitsForLastObstacle) return;
+        if (CurrentClearPoint().HoldsClearScreen) return;
 
         CompleteClear(null);
     }
@@ -356,16 +346,6 @@ public class StageController : MonoBehaviour
         EndRun(stopTime);
         if (role == OnlineRole.Host && !connectionLost) StageJudged?.Invoke(StageSyncKind.Cleared, coopController.PositionTime);
         return true;
-    }
-
-    /// <summary>
-    /// 마지막 장애물을 생성하기 전의 예상 클리어 거리. 스포너가 아직 계획하지 않았으면 무한대다.
-    /// </summary>
-    private float GetEstimatedClearDistance()
-    {
-        return obstacleSpawner.EstimateLastObstacleZ(coopController.ForwardSpeed) is float lastObstacleZ
-            ? StagePatternPlanner.GetClearDistance(coopController.StartZ, lastObstacleZ, clearMarginAfterLastObstacle)
-            : float.PositiveInfinity;
     }
 
     private void OnCoopStepped(CoopStepResult step)
@@ -387,7 +367,7 @@ public class StageController : MonoBehaviour
         record.AssassinationWindowSeconds = assassinationWindowSeconds;
         if (player >= 0 && player < KillDeathRecord.PLAYER_COUNT && record.RecordDeath(time, player))
         {
-            UpdateRecordTexts();
+            RefreshHud();
             if (role == OnlineRole.Host) RecordJudged?.Invoke(record.Snapshot());
         }
 
@@ -404,33 +384,37 @@ public class StageController : MonoBehaviour
         else coopController.enabled = false;
 
         if (obstacleSpawner != null) obstacleSpawner.StopSpawning();
-        UpdateMessage();
+        RefreshHud();
     }
 
-    private void UpdateMessage()
+    /// <summary>
+    /// 상단 UI(문구, 사망·암살 기록, 진행 바)를 지금 상태로 그린다 (D-015). 상태를 바꾸는 곳의 끝과 진행 중 매 프레임 부른다.
+    /// </summary>
+    private void RefreshHud()
     {
-        if (messageText == null || run == null) return;
+        // AttachNetwork는 Awake보다 먼저 불릴 수 있다.
+        if (run == null) return;
 
-        string message = StageScreenRules.Message(role, run.State, connectionLost);
-        messageText.gameObject.SetActive(message != null);
-        if (message != null) messageText.text = message;
-    }
+        if (messageText != null)
+        {
+            string message = StageScreenRules.Message(role, run.State, connectionLost);
+            messageText.gameObject.SetActive(message != null);
+            if (message != null) messageText.text = message;
+        }
 
-    private void UpdateRecordTexts()
-    {
-        if (player1RecordText != null) player1RecordText.text = FormatRecord(0);
-        if (player2RecordText != null) player2RecordText.text = FormatRecord(1);
+        KillDeathSnapshot snapshot = record.Snapshot();
+        if (!shownRecord.HasValue || !shownRecord.Value.Equals(snapshot))
+        {
+            if (player1RecordText != null) player1RecordText.text = FormatRecord(0);
+            if (player2RecordText != null) player2RecordText.text = FormatRecord(1);
+            shownRecord = snapshot;
+        }
+
+        if (progressFill != null) progressFill.anchorMax = new Vector2(progress.Value, progressFill.anchorMax.y);
     }
 
     private string FormatRecord(int player)
     {
         return $"P{player + 1} Deaths {record.GetDeaths(player)} / Kills {record.GetKills(player)}";
-    }
-
-    private void UpdateProgressFill()
-    {
-        if (progressFill == null) return;
-
-        progressFill.anchorMax = new Vector2(progress.Value, progressFill.anchorMax.y);
     }
 }

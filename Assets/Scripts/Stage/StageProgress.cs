@@ -28,13 +28,4 @@ public class StageProgress
         if (ratio < 0f) return 0f;
         return ratio > 1f ? 1f : ratio;
     }
-
-    /// <summary>
-    /// 마지막 장애물을 생성하기 전에 그 Z를 예상한다. 가장 최근 사이클의 생성 Z에서 남은 사이클마다
-    /// 사이클 간격 × 전진 속도만큼 앞으로 간다고 본다. 실제 생성은 프레임 지연만큼 조금 더 뒤다.
-    /// </summary>
-    public static float EstimateLastObstacleZ(float latestCycleZ, int remainingCycles, float cycleIntervalSeconds, float forwardSpeed)
-    {
-        return latestCycleZ + remainingCycles * cycleIntervalSeconds * forwardSpeed;
-    }
 }
