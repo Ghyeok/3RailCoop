@@ -1,6 +1,6 @@
 ﻿using UnityEngine;
 
-public class UI_Popup : UIBase
+public class UI_Popup : MonoBehaviour
 {
     public void Close()
     {

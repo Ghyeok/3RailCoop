@@ -27,14 +27,6 @@ public class QuarterViewCameraController : MonoBehaviour
         startPosition = transform.position;
     }
 
-    /// <summary>
-    /// 스테이지 시작 위치로 되돌린다 (재시도).
-    /// </summary>
-    public void ResetToStart()
-    {
-        transform.position = startPosition;
-    }
-
     private void Start()
     {
         if (movementMode == MovementMode.ConstantSpeed && forwardSource == null)

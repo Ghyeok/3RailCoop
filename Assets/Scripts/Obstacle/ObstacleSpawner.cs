@@ -61,7 +61,7 @@ public class ObstacleSpawner : MonoBehaviour
     private double standaloneStartTime;
     private float referenceStartZ;
     private int lastObstacleCycleIndex = -1;
-    private int latestCycleIndex = -1;
+    private int LatestCycleIndex => nextCycleIndex - 1; // 마지막으로 생성한 사이클 번호
     private float latestCycleZ;
 
     /// <summary>지금 쓰는 패턴 순서. 온라인 호스트가 게스트에 같은 순서를 알린다 (S-402).</summary>
@@ -74,11 +74,11 @@ public class ObstacleSpawner : MonoBehaviour
     public float? LastObstacleZ { get; private set; }
 
     /// <summary>이번 시도의 마지막 장애물 사이클을 생성했는지. 뒤따르는 빈 사이클은 기다리지 않는다 (클리어 판정, D-017).</summary>
-    public bool HasSpawnedLastObstacle => StageClearTiming.HasSpawnedLastObstacle(latestCycleIndex, lastObstacleCycleIndex);
+    public bool HasSpawnedLastObstacle => StageClearTiming.HasSpawnedLastObstacle(LatestCycleIndex, lastObstacleCycleIndex);
 
     /// <summary>이번 시도의 마지막 장애물 사이클이 모두 지워졌는지 (클리어 화면, D-017).</summary>
     public bool HasDespawnedLastObstacle =>
-        StageClearTiming.HasDespawnedLastObstacle(latestCycleIndex, lastObstacleCycleIndex, spawnedObstacles.Count);
+        StageClearTiming.HasDespawnedLastObstacle(LatestCycleIndex, lastObstacleCycleIndex, spawnedObstacles.Count);
 
     /// <summary>
     /// 이번 시도의 마지막 장애물 Z를 생성 전에 예상한다 (진행 바, D-015). 아직 계획하지 않았거나 장애물이 없으면 null이다.
@@ -86,12 +86,12 @@ public class ObstacleSpawner : MonoBehaviour
     /// </summary>
     public float? EstimateLastObstacleZ(float forwardSpeed)
     {
-        if (lastObstacleCycleIndex < 0 || latestCycleIndex < 0) return null;
+        if (lastObstacleCycleIndex < 0 || LatestCycleIndex < 0) return null;
 
         // 마지막 장애물을 이미 생성했으면 뒤따르는 빈 사이클과 관계없이 실제 Z를 쓴다.
-        if (latestCycleIndex >= lastObstacleCycleIndex) return LastObstacleZ;
+        if (LatestCycleIndex >= lastObstacleCycleIndex) return LastObstacleZ;
 
-        int remainingCycles = Math.Max(0, lastObstacleCycleIndex - latestCycleIndex);
+        int remainingCycles = Math.Max(0, lastObstacleCycleIndex - LatestCycleIndex);
         return StageProgress.EstimateLastObstacleZ(latestCycleZ, remainingCycles, cycleIntervalSeconds, forwardSpeed);
     }
 
@@ -184,7 +184,6 @@ public class ObstacleSpawner : MonoBehaviour
         if (patternOrder == PatternOrder.Random) PlanRandomAttemptCycles();
         else ResolveFixedAttemptCycles();
 
-        latestCycleIndex = -1;
         lastObstacleCycleIndex = attemptCycles.FindLastIndex(cycle => cycle != 0);
         if (lastObstacleCycleIndex < 0)
         {
@@ -208,7 +207,6 @@ public class ObstacleSpawner : MonoBehaviour
         {
             float spawnZ = GetCycleSpawnZ(nextCycleIndex);
             if (SpawnCycle(attemptCycles[nextCycleIndex], spawnZ)) LastObstacleZ = spawnZ;
-            latestCycleIndex = nextCycleIndex;
             latestCycleZ = spawnZ;
             nextCycleIndex++;
         }

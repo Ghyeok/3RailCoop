@@ -16,7 +16,6 @@ public class StageController : MonoBehaviour
 {
     [SerializeField] private CoopController coopController;
     [SerializeField] private ObstacleSpawner obstacleSpawner;
-    [SerializeField] private QuarterViewCameraController cameraController;
     [Tooltip("순서대로 Player1, Player2의 히트박스. 사망 기록을 이 순서로 플레이어에 맞춘다.")]
     [SerializeField] private PlayerHitbox[] playerHitboxes = new PlayerHitbox[0];
     [SerializeField] private TMP_Text messageText;
@@ -211,7 +210,6 @@ public class StageController : MonoBehaviour
         // 스포너가 첫 사이클을 기준 오브젝트 위치에서 바로 생성하므로, 위치를 모두 되돌린 뒤 생성을 다시 시작한다.
         coopController.ResetToStart();
         coopController.enabled = true;
-        if (cameraController != null) cameraController.ResetToStart();
         if (obstacleSpawner != null) obstacleSpawner.Restart();
         UpdateMessage();
         UpdateRecordTexts();
@@ -241,7 +239,6 @@ public class StageController : MonoBehaviour
         progress.Reset();
 
         coopController.BeginAttempt(startTime);
-        if (cameraController != null) cameraController.ResetToStart();
         if (obstacleSpawner != null) obstacleSpawner.Restart(seed, patternOrder);
         UpdateMessage();
         UpdateRecordTexts();
