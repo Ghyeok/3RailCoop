@@ -125,7 +125,7 @@ unity command script eval --code 'AutoTestLogComparer.CompareFiles(@"<host Playe
 
 ## 8. 메시지가 안 될 때
 
-`ListAgents`에 상대가 보이지 않거나 메시지가 오가지 않으면, Drive `CoopGameTest/autotest/` 폴더의 파일로 같은 순서를 진행합니다.
+`ListAgents`에 상대가 보이지 않거나 메시지가 오가지 않으면, Drive `CoopGameTest/autotest/` 폴더의 파일로 같은 순서를 진행합니다. 단, B에는 Google Drive 데스크톱이 없으므로(3장) B 세션은 이 폴더를 로컬 파일로 읽거나 쓸 수 없습니다. 이 방법은 아직 실제로 해 보지 않았습니다(S-801). B에서 쓸 수 없으면 마지막 항목의 방법으로 진행합니다.
 
 - A가 `command.txt`에 6장의 메시지 내용을 한 줄씩 덧붙이고, B는 `result-guest.txt`에 답과 `[AUTOTEST]` 줄을 씁니다.
 - 각 세션은 상대 파일을 30초 간격으로 확인합니다. 파일 동기화가 늦을 수 있으므로 시간 제한은 메시지보다 넉넉히 둡니다.

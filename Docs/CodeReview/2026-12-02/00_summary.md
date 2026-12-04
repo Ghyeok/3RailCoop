@@ -2,6 +2,7 @@
 
 - 날짜: 2026-12-02, 기준 커밋: main `aced6ee`
 - 이후 변경: PR #46(2026-12-03)에서 `Assets/Scripts` 바로 아래 스크립트 20개를 `Player/`·`Obstacle/`·`Stage/`·`Camera/`로 옮겼습니다. 보고서의 경로와 명령은 `aced6ee` 기준입니다. 파일 내용은 바뀌지 않아 줄 번호는 그대로입니다.
+- 이후 변경: PR #48(2026-12-04)에서 `UIBase`, `UIManager.CloseAllPopups`, 카메라 `ResetToStart`와 `StageController.cameraController`를 지우고, `ObstacleSpawner.latestCycleIndex`를 계산 속성 `LatestCycleIndex`로 바꿨습니다. 이 PR이 바꾼 파일(`QuarterViewCameraController.cs`·`ObstacleSpawner.cs`·`StageController.cs`·`UIManager.cs`·`UI_LobbyCanvas.cs`·`UI_Popup.cs`)은 줄 번호가 보고서와 다를 수 있습니다.
 - 범위: `Assets/Scripts` 전체 48개 파일 약 6,900줄. 브랜치 diff가 아니라 지금 코드 전체를 봤습니다.
 - 방법: 리뷰어 넷이 영역 넷을 따로 읽어 상세 보고서를 썼습니다(아래 표). 요약 작성자가 주요 지적의 근거를 코드에서 다시 확인했습니다. 직접 확인한 항목에는 "(확인)"을 붙였습니다.
 - 조건: 동작을 바꾸지 않는 구조 개선만 후보로 삼았습니다. DECISION의 결정은 고정입니다. 레포 파일은 바꾸지 않았습니다.
@@ -123,5 +124,5 @@
 ## 7. 한계와 정정
 
 - 리뷰어 넷은 각자 영역의 파일을 모두 읽었습니다. 요약 작성자는 각 영역의 주요 근거만 다시 확인했고, 제안한 목표 형태를 실제로 구현해 테스트하지는 않았습니다. 동작 보존 논증은 코드 읽기에 기댄 것입니다. 특히 03 F5(NGO 콜백 순서)와 03 F2(늦은 응답 정리)는 2PC 확인 전까지 확신 중간으로 둡니다.
-- 점검 지시문에는 "`CoopController.transmissionMarginSeconds`는 아직 쓰이지 않는다"고 넘겼습니다. 실제로는 S-402부터 호스트 입력 경로에서 쓰입니다(`CoopController.cs:250, 261, 266-267`). 이 문구는 S-202 시점의 HANDOFF 기록이 남은 것이므로, 다음 HANDOFF 갱신 때 고칩니다.
+- 점검 지시문에는 "`CoopController.transmissionMarginSeconds`는 아직 쓰이지 않는다"고 넘겼습니다. 실제로는 S-402부터 호스트 입력 경로에서 쓰입니다(`CoopController.cs:250, 261, 266-267`). 이 문구는 S-202 시점의 HANDOFF 기록이 남은 것이었습니다. HANDOFF는 PR #46(2026-12-03)에서 고쳤습니다.
 - 버그 찾기는 목적이 아니었습니다. 4장에는 리뷰 중 눈에 띈 것만 적었습니다.
