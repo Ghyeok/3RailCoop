@@ -45,7 +45,7 @@ Unity 기반 Steam 2인 협동 게임 (3 Rail Coop)입니다. Unity 6000.3.8f1, 
 2. 루트 `CLAUDE.md`의 첫 줄에 `@../3RailCoop/AGENTS.md`를 적습니다. Claude Code는 이 줄로 이 문서를 불러옵니다. 그 아래에 실험 폴더의 규칙을 적습니다.
 3. 루트 `.claude/settings.json`의 `permissions`에 게임 폴더 읽기 허용(`Read(//c/Unity/3RailCoop/**)`)과 쓰기 금지(`Edit(//c/Unity/3RailCoop/**)`)를 넣습니다. worktree 실험 폴더에는 게임 문서 쓰기 금지(`Edit(/AGENTS.md)`, `Edit(/Docs/**)`, `Edit(/docs/**)`)와 자동 메모리 폴더(`"autoMemoryDirectory": "~/.claude/projects/C--Unity-3RailCoop-<이름>/memory"`)도 넣습니다. worktree는 기본으로 게임 세션과 같은 자동 메모리를 쓰기 때문입니다.
 4. 위 표에 등록합니다.
-5. 실험 폴더에서 처음 세션을 열면 게임 폴더 파일을 불러올지 묻는 승인 창이 뜹니다. 승인합니다.
+5. 실험 폴더에서 처음 세션을 열 때 작업 폴더 신뢰 창이나 게임 폴더 파일 불러오기 승인 창이 뜨면 모두 승인합니다. 불러오기를 승인하기 전에는 이 문서를 불러오지 않습니다. 작업 폴더를 신뢰하기 전에는 `permissions.allow` 규칙이 적용되지 않지만, `deny` 규칙은 적용됩니다.
 
 # 세션 시작 절차
 
