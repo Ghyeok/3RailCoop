@@ -66,6 +66,7 @@
 - PR #52~#56: chore 코드 점검 적용(`Docs/CodeReview/2026-12-02`, 사용자 결정: 전부 AI가 수정). #52 2단계(2PC 없는 정리: `RailLayout`, `InputArrival`, `OnlineStageRules` 분해, `AutoTestStateLine`, 아바타 텍스처 누수 수정, S-708 `후보`), #53 3단계(클리어 지점 순수 C# `ObstacleSchedule`·`ClearPoint`, `PatternIssue`·`ResolveCycles`, `RefreshHud`), #54 온라인(순수 C# `InGameSession`·`LobbyReturnState`, `InGameNetwork.Synced`, `StartAttempt` 하나, `OverridePatterns`), #55 Steam·UI(순수 C# `LobbyRequest`·`LobbyRequestRules`·`LobbyStartRules`·`LobbyScreenRules`, `RefreshPanels`, `SteamAvatarImage`, 친구 초대 팝업을 캔버스로), #56 자동 테스트(`AutoTestStepGate` 중단 → 완료 → 시간 초과, `Plan()`, `ThreeRailCoop.AutoTest` asmdef). 최종 EditMode 578·PlayMode 71 통과. 리뷰(high)는 단계마다 했고, important는 자동 테스트 단계의 1건(씬 참조 NRE)만 있어 고쳤습니다. 2PC(개발 빌드 `e5a709e`): 시나리오 7개 STATE 줄 일치·양쪽 DONE PASS, 창 닫기 끊김 양방향, 클리어 확정 중 끊김이 `DONE FAIL disconnected`로 끝남(S-802 코드 해소), 사용자 수동 확인(S-401 기본 흐름 6~8단계, 게임 오버 화면 Esc 대기방 복귀) 통과. 세부는 각 PR 본문에 있습니다.
 - PR #58: docs. `AGENTS.md`에 '실험 폴더 (lab)' 절과 `lab/<이름>` 브랜치 규칙을 넣었습니다. 저장소 밖 작업: ShaderLab worktree(`lab/shader`, 실험 파일 이전, ToyLab의 같은 GUID 텍스처 사본 제거, 병합 뒤 main 병합), ArtLab 폴더, 두 폴더의 `.claude/settings.json`(게임 폴더 읽기 허용·쓰기 금지, ShaderLab은 게임 문서 쓰기 금지와 자동 메모리 폴더 분리). 검증: Unity 일괄 캡처 95장 중 94장이 이전 결과와 바이트 단위로 같았습니다(집중선 1장은 셰이더의 `_Time` 때문에 다름). 리뷰 도구 서버가 동작했고, 헤드리스 Claude로 게임 폴더·`Docs/`·`AGENTS.md` 쓰기 차단을 확인했습니다. 주의: 실험 폴더 첫 대화형 세션에서 신뢰·불러오기 승인 창을 승인해야 게임 `AGENTS.md`를 불러옵니다(승인 전에는 불러오지 않는 것을 확인했습니다). worktree가 `lab/shader`를 쓰므로 게임 폴더에서는 이 브랜치를 체크아웃할 수 없습니다.
 - PR #59: chore. 장애물 사이클 간격 1.5초·생성 거리 20 통일(D-028). `InGameScene`은 PR #25부터 이 값을 썼고, `ObstacleSpawner` 스크립트 기본값(1초, 12)과 D-008·D-012만 이전 값이었습니다. 기본값을 바꾸고, 씬 값과 기본값이 1.5·20인지 확인하는 EditMode 테스트를 넣었습니다. Inspector에서 이 값을 바꾸면 테스트와 결정 기록을 함께 바꿉니다. EditMode 580/580, PlayMode 71/71입니다. 리뷰(high)에서 important는 0입니다.
+- PR #60: docs. `AGENTS.md` '실험 폴더 (lab)' 절에 게임 세션이 실험 폴더의 파일을 고친 내용은 HANDOFF에 기록하지 않고 대화로만 알린다는 규칙을 넣었습니다(사용자 요청).
 - 주의: Play 모드에서 TMP 텍스트가 렌더되면 `Assets/Maplestory Bold SDF.asset`(동적 아틀라스)이 바뀝니다. 작업과 무관하면 커밋 전에 되돌립니다.
 - 주의: 이 환경의 `python3`는 Windows Store 별칭이라서 아무 일도 하지 않습니다. 문서 수정은 Edit 도구로 합니다.
 - 주의: `unity command test status`가 `COMMAND_FAILED`로 계속 실패할 수 있습니다. 실행 전에 `unity command console clear`로 Console을 비우고, `console get`의 `[TestResultCollector] Run finished` 두 줄(EditMode·PlayMode 순)로 합계를 확인합니다. 실패한 테스트 이름은 한 모드만 실행한 뒤 TestResults.xml에서 찾습니다.
@@ -98,7 +99,7 @@
 
 ## 6. 작업 트리 상태와 임시 작업
 
-- 현재 브랜치: `main` (PR #59 병합 뒤). worktree `C:\Unity\3RailCoop-ShaderLab`이 `lab/shader`를 체크아웃하고 있습니다.
+- 현재 브랜치: `main` (PR #60 병합 뒤). worktree `C:\Unity\3RailCoop-ShaderLab`이 `lab/shader`를 체크아웃하고 있습니다.
 - 임시 작업: scratchpad의 PR 본문 초안과 임시 빌드 `Build/CodeReview`(gitignore)는 PR #56 병합 직후 지웁니다. 코드 점검 적용 중 만든 scratchpad 스크립트·로그 사본은 PR을 만들기 전에 지웠습니다.
 - 미커밋 변경이 없습니다(2026-12-06 확인).
 - 주의: 씬 파일에 사용자 변경과 작업 변경이 섞이면, 사용자 줄만 main 값으로 바꾼 사본을 `git hash-object -w --path=<씬> <사본>`과 `git update-index --cacheinfo`로 stage해 작업 트리의 사용자 값을 보존합니다.
