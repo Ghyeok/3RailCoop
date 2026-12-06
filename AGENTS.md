@@ -18,6 +18,35 @@ Unity 기반 Steam 2인 협동 게임 (3 Rail Coop)입니다. Unity 6000.3.8f1, 
 - 레포의 문서를 기준(source of truth)으로 합니다. Notion 원본 기획서와 달라도 레포 문서를 따릅니다.
 - SPEC 항목은 `Game_Design.md`의 섹션을 기획 근거로 참조합니다. 기획과 SPEC·구현이 충돌하면 사용자에게 확인하고 결과를 DECISION에 기록합니다.
 
+# 실험 폴더 (lab)
+
+게임 저장소 밖에서 아트·셰이더 같은 실험을 하는 폴더입니다. 실험 폴더마다 세션을 따로 열어 게임 세션과 동시에 작업합니다.
+
+| 폴더 | 형태 | 브랜치 | 용도 |
+|------|------|--------|------|
+| `C:\Unity\3RailCoop-ShaderLab` | 게임 저장소의 worktree (Unity 프로젝트) | `lab/shader` | 아트 셰이더 실험 |
+| `C:\Unity\3RailCoop-ArtLab` | 별도 폴더 | 없음 | 아트 컨셉을 웹 페이지로 비교 |
+
+**실험 폴더 세션:** 작업 폴더가 위 표의 실험 폴더이면 다음을 따릅니다.
+
+- 이 문서에서는 '프로젝트 개요', '문서 체계'와 이 절만 따릅니다. 나머지 절은 게임 저장소 작업에만 적용합니다.
+- 게임 저장소 문서는 읽기만 합니다. 게임 폴더(`C:\Unity\3RailCoop`)에는 파일을 쓰지 않고, worktree 안에 있는 게임 문서(`AGENTS.md`, `Docs/`)도 고치지 않습니다. '문서 체계'에 따라 DECISION 기록 같은 게임 문서 갱신이 필요하면 사용자에게 알리고, 기록은 게임 세션이 합니다.
+- 작성하는 문서는 자기 루트 안에만 둡니다. 규칙과 현재 상태는 루트 `CLAUDE.md`, 사용 방법은 루트 `README.md`, 그 밖의 문서는 루트의 `LabDocs/`에 둡니다.
+- 실험 폴더의 규칙은 루트 `CLAUDE.md`에 있습니다. Claude Code는 이 파일을 자동으로 읽습니다. 다른 도구로 작업하면 이 파일을 먼저 읽습니다.
+
+**게임 세션:**
+
+- 실험 결과는 게임 세션이 `chore` 브랜치로 게임에 넣습니다. worktree 실험 폴더의 결과는 `git checkout lab/<이름> -- <파일>`로 고른 파일만 가져옵니다. `lab/` 브랜치는 main에 병합하지 않습니다.
+- 게임 세션은 사용자가 요청할 때만 실험 폴더를 만들거나 고칩니다.
+
+**실험 폴더 추가:**
+
+1. `C:\Unity\3RailCoop-<이름>` 폴더를 만듭니다. Unity로 게임 에셋을 실험하려면 게임 폴더에서 `git worktree add ../3RailCoop-<이름> -b lab/<이름> main`으로 만듭니다.
+2. 루트 `CLAUDE.md`의 첫 줄에 `@../3RailCoop/AGENTS.md`를 적습니다. Claude Code는 이 줄로 이 문서를 불러옵니다. 그 아래에 실험 폴더의 규칙을 적습니다.
+3. 루트 `.claude/settings.json`의 `permissions`에 게임 폴더 읽기 허용(`Read(//c/Unity/3RailCoop/**)`)과 쓰기 금지(`Edit(//c/Unity/3RailCoop/**)`)를 넣습니다. worktree 실험 폴더에는 게임 문서 쓰기 금지(`Edit(/AGENTS.md)`, `Edit(/Docs/**)`, `Edit(/docs/**)`)와 자동 메모리 폴더(`"autoMemoryDirectory": "~/.claude/projects/C--Unity-3RailCoop-<이름>/memory"`)도 넣습니다. worktree는 기본으로 게임 세션과 같은 자동 메모리를 쓰기 때문입니다.
+4. 위 표에 등록합니다.
+5. 실험 폴더에서 처음 세션을 열면 게임 폴더 파일을 불러올지 묻는 승인 창이 뜹니다. 승인합니다.
+
 # 세션 시작 절차
 
 1. `Docs/HANDOFF.md`를 먼저 읽습니다.
@@ -61,6 +90,7 @@ Unity 기반 Steam 2인 협동 게임 (3 Rail Coop)입니다. Unity 6000.3.8f1, 
   - `spec/S-xxx`: SPEC 항목입니다. 'SPEC 진행 절차'를 모두 거칩니다.
   - `chore/<주제>`: 사용자가 요청한 SPEC 밖 코드·설정 변경입니다. 회귀 테스트와 코드 리뷰를 SPEC 항목과 같이 거칩니다.
   - `docs/<주제>`: 문서만 바꾸는 변경(DECISION 기록, SPEC 항목 추가·승인 등)입니다. 테스트와 코드 리뷰를 생략합니다.
+  - `lab/<이름>`: 실험 폴더 worktree의 브랜치입니다. 실험 세션만 커밋하고, main에 병합하지 않습니다('실험 폴더' 참고).
 - 사용자의 승인을 커밋·push·PR·병합 허가로 봅니다. 승인을 받으면 다음을 자동으로 진행합니다.
   1. 커밋 → push → `gh pr create` 순서로 진행합니다.
   2. SPEC 체크·결과(PR 번호)·HANDOFF 갱신을 커밋하고 push합니다.
