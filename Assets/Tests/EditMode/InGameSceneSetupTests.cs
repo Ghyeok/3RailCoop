@@ -164,6 +164,26 @@ public class InGameSceneSetupTests
         Assert.AreEqual(GetField<float>(coop, field), GetField<float>(spawner, field));
     }
 
+    [TestCase("cycleIntervalSeconds", 1.5f)]
+    [TestCase("spawnDistance", 20f)]
+    public void Spawner_SceneAndScriptDefault_UseDecidedObstacleTiming(string field, float expected)
+    {
+        // D-028: 장애물 사이클 간격 1.5초, 생성 거리 20. 씬 값과 새로 붙인 스포너의 기본값이 같은 값을 쓴다.
+        ObstacleSpawner sceneSpawner = FindInScene<ObstacleSpawner>().Single();
+        var defaultObject = new GameObject("DefaultObstacleSpawner");
+        try
+        {
+            ObstacleSpawner defaultSpawner = defaultObject.AddComponent<ObstacleSpawner>();
+
+            Assert.AreEqual(expected, GetField<float>(sceneSpawner, field), "씬 값");
+            Assert.AreEqual(expected, GetField<float>(defaultSpawner, field), "스크립트 기본값");
+        }
+        finally
+        {
+            Object.DestroyImmediate(defaultObject);
+        }
+    }
+
     /// <summary>URP Lit의 기본 색(_BaseMap × _BaseColor)을 uv에서 읽는다. 텍스처는 가져오기 설정과 관계없이 원본 파일에서 읽는다.</summary>
     private static Color SampleBaseColor(Material material, Vector2 uv)
     {

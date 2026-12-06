@@ -34,12 +34,12 @@ public class ObstacleSpawner : MonoBehaviour
     [SerializeField] private Transform forwardReference;
     [Tooltip("출발 시각·지금 시각·전진 속도를 가져올 스테이지 시계. 비워 두면 프레임 시각으로 생성 시각을 재고 생성 순간의 전진 기준 위치에 만든다.")]
     [SerializeField] private CoopController stageClock;
-    [SerializeField] private float spawnDistance = 12f;
+    [SerializeField] private float spawnDistance = 20f;
     [Tooltip("전진 기준 오브젝트보다 이 거리 이상 뒤로 지나간 장애물을 지운다. 화면 안에서 사라지지 않도록, 카메라가 기준보다 뒤에 있는 거리 이상으로 둔다.")]
     [SerializeField, Min(0f)] private float despawnDistanceBehind = 6f;
     [SerializeField] private float centerLaneX;
     [SerializeField, Min(0.01f)] private float laneSpacing = 4f;
-    [SerializeField, Min(0.01f)] private float cycleIntervalSeconds = 1f;
+    [SerializeField, Min(0.01f)] private float cycleIntervalSeconds = 1.5f;
     [SerializeField] private PatternOrder patternOrder = PatternOrder.Fixed;
 
     [Header("고정 순서")]
